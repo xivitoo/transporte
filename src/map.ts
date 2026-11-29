@@ -46,6 +46,8 @@ function worldYToLat(wy: number): number {
 }
 
 export class GranadaTransitMap {
+  private basemapCanvas: HTMLCanvasElement;
+  private basemapCtx: CanvasRenderingContext2D;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private tooltipEl: HTMLElement;
@@ -101,15 +103,22 @@ export class GranadaTransitMap {
   }> = [];
 
   constructor(
+    basemapCanvas: HTMLCanvasElement,
     canvas: HTMLCanvasElement,
     tooltipEl: HTMLElement,
     scaleEl: HTMLElement | null,
     callbacks: MapCallbacks
   ) {
+    this.basemapCanvas = basemapCanvas;
+    const basemapContext = basemapCanvas.getContext('2d', { alpha: false });
+    if (!basemapContext) throw new Error('Canvas2D basemap no disponible');
+    this.basemapCtx = basemapContext;
+
     this.canvas = canvas;
-    const context = canvas.getContext('2d', { alpha: false });
+    const context = canvas.getContext('2d', { alpha: true });
     if (!context) throw new Error('Canvas2D no disponible');
     this.ctx = context;
+
     this.tooltipEl = tooltipEl;
     this.scaleEl = scaleEl;
     this.callbacks = callbacks;
@@ -306,8 +315,17 @@ export class GranadaTransitMap {
     this.width = Math.floor(rect.width);
     this.height = Math.floor(rect.height);
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
+
+    const pw = Math.floor(this.width * this.dpr);
+    const ph = Math.floor(this.height * this.dpr);
+
+    this.basemapCanvas.width = pw;
+    this.basemapCanvas.height = ph;
+    this.basemapCanvas.style.width = `${this.width}px`;
+    this.basemapCanvas.style.height = `${this.height}px`;
+
+    this.canvas.width = pw;
+    this.canvas.height = ph;
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
     this.requestRender();
@@ -445,15 +463,15 @@ export class GranadaTransitMap {
         }
 
         if (!drawnFallback) {
-          ctx.fillStyle = this.darkTheme ? '#232a3b' : '#dbe3ee';
+          ctx.fillStyle = this.darkTheme ? '#171717' : '#e5e5e5';
           ctx.fillRect(dx, dy, drawW, drawH);
         }
       }
     }
 
-    // Velo suave sin ctx.filter (compatible 100% con Safari/iOS WebKit) para suavizar modo oscuro pastel / contraste claro
+    // Velo neutro en modo oscuro compatible con Safari/iOS WebKit
     if (this.darkTheme) {
-      ctx.fillStyle = 'rgba(42, 51, 74, 0.14)';
+      ctx.fillStyle = 'rgba(15, 15, 15, 0.14)';
       ctx.fillRect(0, 0, this.width, this.height);
     }
   }
@@ -824,27 +842,38 @@ export class GranadaTransitMap {
     this.scaleEl.textContent = label;
   }
 
+  private getModeColor(mode: TransitMode): string {
+    if (mode === 'metro') return '#62C74E';
+    if (mode === 'interurbano') return '#4E8DC7';
+    return '#C74E4E';
+  }
+
   private render() {
+    const bCtx = this.basemapCtx;
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
     if (w <= 0 || h <= 0) return;
 
+    // 1. Mapa base CartoDB en capa con filter: grayscale(100%)
+    bCtx.save();
+    bCtx.scale(this.dpr, this.dpr);
+    bCtx.fillStyle = this.darkTheme ? '#0f0f0f' : '#f5f5f5';
+    bCtx.fillRect(0, 0, w, h);
+    this.drawCartoBasemap(bCtx);
+    bCtx.restore();
+
+    // 2. Capa interactiva transparente (solo gris neutro + Verde Metro, Azul Interurbano, Rojo Urbano)
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
+    ctx.clearRect(0, 0, w, h);
 
-    ctx.fillStyle = this.darkTheme ? '#1d2230' : '#dde4ee';
-    ctx.fillRect(0, 0, w, h);
+    const stopBorder = this.darkTheme ? '#0f0f0f' : '#ffffff';
+    const labelBg = this.darkTheme ? 'rgba(23, 23, 23, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+    const labelText = this.darkTheme ? '#fafafa' : '#0a0a0a';
+    const labelStroke = this.darkTheme ? 'rgba(255, 255, 255, 0.16)' : 'rgba(10, 10, 10, 0.14)';
 
-    // 1. Mapa base CartoDB
-    this.drawCartoBasemap(ctx);
-
-    const stopBorder = this.darkTheme ? '#1d2230' : '#ffffff';
-    const labelBg = this.darkTheme ? 'rgba(37, 43, 59, 0.94)' : 'rgba(248, 250, 252, 0.96)';
-    const labelText = this.darkTheme ? '#edf1f7' : '#0f172a';
-    const labelStroke = this.darkTheme ? 'rgba(148, 163, 184, 0.35)' : 'rgba(100, 116, 139, 0.35)';
-
-    // 2. Trazados de líneas de Granada
+    // Trazados de líneas de Granada
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const hasSelectedRoute = this.selectedRoute !== null;
@@ -869,19 +898,18 @@ export class GranadaTransitMap {
               ? 0.62
               : 0.46;
         const baseWidth = isSelected
-          ? 4.4
+          ? 4.2
           : route.mode === 'metro'
             ? Math.max(2.6, Math.min(3.8, (this.zoom - 9.5) * 0.72))
             : route.mode === 'urbano'
               ? 1.85
               : 1.55;
 
+        const colorHex = this.getModeColor(route.mode);
+
         for (const sh of shapes) {
           if (sh.pts.length < 2) continue;
-          let colorHex = `#${route.color || 'dc2626'}`;
-          if (isSelected && shapes.length > 1 && sh.direction === 1) {
-            colorHex = this.darkTheme ? '#93c5fd' : '#0284c7';
-          }
+          const isReverseSelected = isSelected && shapes.length > 1 && sh.direction === 1;
 
           ctx.beginPath();
           for (let i = 0; i < sh.pts.length; i++) {
@@ -890,23 +918,26 @@ export class GranadaTransitMap {
             else ctx.lineTo(x, y);
           }
 
+          ctx.setLineDash(isReverseSelected ? [8, 6] : []);
+
           if (isSelected) {
-            ctx.strokeStyle = this.darkTheme ? '#1d2230' : '#ffffff';
+            ctx.strokeStyle = this.darkTheme ? '#0f0f0f' : '#ffffff';
             ctx.globalAlpha = 0.88;
             ctx.lineWidth = baseWidth + 2.6;
             ctx.stroke();
           }
 
           ctx.strokeStyle = colorHex;
-          ctx.globalAlpha = baseOpacity;
+          ctx.globalAlpha = isReverseSelected ? 0.82 : baseOpacity;
           ctx.lineWidth = baseWidth;
           ctx.stroke();
         }
       }
+      ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
 
-    // 3. Paradas más grandes y muy fáciles de pulsar con el dedo
+    // Paradas
     const placedLabels: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
     for (const item of this.projectedStops) {
@@ -921,41 +952,26 @@ export class GranadaTransitMap {
       const [x, y] = this.worldToScreen(wx, wy);
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
 
-      const modeColor = this.darkTheme
-        ? stop.mode === 'metro'
-          ? '#86efac'
-          : stop.mode === 'urbano'
-            ? '#f28b82'
-            : '#93c5fd'
-        : stop.mode === 'metro'
-          ? '#059669'
-          : stop.mode === 'urbano'
-            ? '#dc2626'
-            : '#2563eb';
+      const modeColor = this.getModeColor(stop.mode);
 
       const baseR =
         stop.mode === 'metro'
           ? Math.max(7.6, Math.min(11.8, (this.zoom - 9.2) * 1.6))
           : isOnSelectedRoute
-            ? 9.4
-            : Math.max(6.4, Math.min(10.6, (this.zoom - 10.6) * 1.55));
+            ? 9.2
+            : Math.max(6.2, Math.min(10.2, (this.zoom - 10.6) * 1.5));
 
-      ctx.globalAlpha = hasSelectedRoute && !isOnSelectedRoute && !isSelectedStop && !isHovered ? 0.28 : 1;
+      ctx.globalAlpha = hasSelectedRoute && !isOnSelectedRoute && !isSelectedStop && !isHovered ? 0.25 : 1;
 
       if (isSelectedStop) {
         ctx.beginPath();
         ctx.arc(x, y, baseR + 14, 0, Math.PI * 2);
-        ctx.fillStyle = this.darkTheme
-          ? stop.mode === 'metro'
-            ? 'rgba(134,239,172,0.30)'
-            : stop.mode === 'urbano'
-              ? 'rgba(242,139,130,0.30)'
-              : 'rgba(147,197,253,0.30)'
-          : stop.mode === 'metro'
-            ? 'rgba(5,150,105,0.26)'
-            : stop.mode === 'urbano'
-              ? 'rgba(220,38,38,0.26)'
-              : 'rgba(37,99,235,0.26)';
+        ctx.fillStyle =
+          stop.mode === 'metro'
+            ? 'rgba(98, 199, 78, 0.26)'
+            : stop.mode === 'interurbano'
+              ? 'rgba(78, 141, 199, 0.26)'
+              : 'rgba(199, 78, 78, 0.26)';
         ctx.fill();
       }
 
@@ -965,11 +981,11 @@ export class GranadaTransitMap {
         ? modeColor
         : stop.mode === 'metro'
           ? this.darkTheme
-            ? '#252b3b'
+            ? '#171717'
             : '#ffffff'
           : modeColor;
       ctx.fill();
-      ctx.lineWidth = stop.mode === 'metro' ? 3.5 : 2.6;
+      ctx.lineWidth = stop.mode === 'metro' ? 3.5 : 2.5;
       ctx.strokeStyle = stop.mode === 'metro' && !isSelectedStop ? modeColor : stopBorder;
       ctx.stroke();
 
@@ -983,8 +999,8 @@ export class GranadaTransitMap {
       if (shouldDrawLabel) {
         ctx.globalAlpha = 1;
         ctx.font = isSelectedStop
-          ? '700 12.5px system-ui, -apple-system, sans-serif'
-          : '600 11px system-ui, -apple-system, sans-serif';
+          ? '700 12px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif'
+          : '600 11px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const text = stop.name;
@@ -1013,39 +1029,39 @@ export class GranadaTransitMap {
     }
     ctx.globalAlpha = 1;
 
-    // 4. Vehículos interurbanos en ruta
+    // Vehículos interurbanos en ruta (Azul Interurbano)
     for (const v of this.vehicles) {
       const [vx, vy] = this.latLonToScreen(v.lat, v.lon);
       if (vx < -20 || vy < -20 || vx > w + 20 || vy > h + 20) continue;
       ctx.beginPath();
-      ctx.arc(vx, vy, 9.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#0f172a';
+      ctx.arc(vx, vy, 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#4E8DC7';
       ctx.fill();
       ctx.lineWidth = 2.4;
-      ctx.strokeStyle = '#93c5fd';
+      ctx.strokeStyle = stopBorder;
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 8.5px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 8.5px "JetBrains Mono Variable", "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('BUS', vx, vy + 0.5);
     }
 
-    // 5. Ubicación del usuario
+    // Ubicación del usuario (monocromo estricto)
     if (this.userLocation) {
       const [ux, uy] = this.latLonToScreen(this.userLocation.lat, this.userLocation.lon);
       ctx.beginPath();
       ctx.arc(ux, uy, 17, 0, Math.PI * 2);
-      ctx.fillStyle = this.darkTheme ? 'rgba(165, 180, 252, 0.28)' : 'rgba(79, 70, 229, 0.22)';
+      ctx.fillStyle = this.darkTheme ? 'rgba(255, 255, 255, 0.22)' : 'rgba(10, 10, 10, 0.16)';
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(ux, uy, 7.5, 0, Math.PI * 2);
-      ctx.fillStyle = this.darkTheme ? '#a5b4fc' : '#4f46e5';
+      ctx.fillStyle = this.darkTheme ? '#ffffff' : '#0a0a0a';
       ctx.fill();
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = this.darkTheme ? '#0f0f0f' : '#ffffff';
       ctx.stroke();
     }
 

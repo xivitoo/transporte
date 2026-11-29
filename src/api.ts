@@ -200,7 +200,7 @@ function getGtfsScheduledArrivals(
           items.push({
             lineId,
             lineName: route?.name,
-            color: route?.color || (stop.mode === 'metro' ? '059669' : stop.mode === 'urbano' ? 'DC2626' : '2563EB'),
+            color: route?.color || (stop.mode === 'metro' ? '62C74E' : stop.mode === 'urbano' ? 'C74E4E' : '4E8DC7'),
             textColor: route?.textColor || 'FFFFFF',
             destination: destination || route?.name || `Línea ${lineId}`,
             minutes: diff,
@@ -312,7 +312,7 @@ export async function fetchStopArrivals(
           return {
             lineId: String(p.linea.id),
             lineName: p.linea.nombre || fallbackRoute?.name,
-            color: (p.linea.color || fallbackRoute?.color || 'DC2626').replace('#', ''),
+            color: (p.linea.color || fallbackRoute?.color || 'C74E4E').replace('#', ''),
             textColor: (p.linea.text_color || fallbackRoute?.textColor || 'FFFFFF').replace('#', ''),
             destination: p.destino,
             minutes: p.minutos,
@@ -325,7 +325,7 @@ export async function fetchStopArrivals(
         );
         liveArrivals = (data.proximos || []).map((p) => {
           const fallbackRoute = routesById.get(`interurbano:${p.linea.id}`);
-          const rawColor = p.linea.color && p.linea.color !== 'FFFFFF' ? p.linea.color : fallbackRoute?.color || '2563EB';
+          const rawColor = p.linea.color && p.linea.color !== 'FFFFFF' ? p.linea.color : fallbackRoute?.color || '4E8DC7';
           return {
             lineId: String(p.linea.id),
             lineName: p.linea.nombre || fallbackRoute?.name,
@@ -354,8 +354,8 @@ export async function fetchStopArrivals(
         liveArrivals = (data.proximos || []).map((p) => ({
           lineId: '1',
           lineName: 'Metro de Granada',
-          color: '059669',
-          textColor: 'FFFFFF',
+          color: '62C74E',
+          textColor: '0A0A0A',
           destination: `Dirección ${p.direccion}`,
           minutes: p.minutos,
         }));

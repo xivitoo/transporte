@@ -1,3 +1,5 @@
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 import { fetchLineVehicles, fetchStopArrivals, loadNetworkData } from './api';
 import { GranadaTransitMap } from './map';
@@ -19,6 +21,8 @@ interface AppState {
   tab: ActiveTab;
   modeFilter: ModeFilter;
   query: string;
+  modalQuery: string;
+  modalOpen: boolean;
   stops: Stop[];
   routes: Route[];
   routesByKey: Map<string, Route>;
@@ -47,6 +51,13 @@ const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
 const THEME_KEY = 'granada_mueve_tema_v1';
 const ROUTES_VIS_KEY = 'granada_mueve_rutas_v2';
 const PRESET_FAV_LABELS = ['Casa', 'Trabajo', 'Uni'] as const;
+
+// Los únicos 3 colores cromáticos permitidos en toda la aplicación
+const MODE_COLORS: Record<TransitMode, string> = {
+  metro: '#62C74E',
+  interurbano: '#4E8DC7',
+  urbano: '#C74E4E',
+};
 
 function normalizeText(str: string): string {
   return str
@@ -94,21 +105,83 @@ function modeLabel(mode: TransitMode): string {
   return 'Interurbano';
 }
 
-function modeAccentColor(mode: TransitMode, dark = false): string {
-  if (dark) {
-    if (mode === 'metro') return '#86efac';
-    if (mode === 'urbano') return '#f28b82';
-    return '#93c5fd';
-  }
-  if (mode === 'metro') return '#059669';
-  if (mode === 'urbano') return '#dc2626';
-  return '#2563eb';
+function modeAccentColor(mode: TransitMode): string {
+  return MODE_COLORS[mode];
 }
 
 function formatMinutes(min: number): string {
   if (min <= 0) return 'En parada';
   if (min === 1) return '1 min';
   return `${min} min`;
+}
+
+// Iconos SVG minimalistas de trazo fino (stroke="currentColor" stroke-width="2")
+function svgIcon(name: string, cls = 'w-5 h-5'): string {
+  const base = `class="${cls} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+  switch (name) {
+    case 'search':
+      return `<svg ${base}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+    case 'close':
+      return `<svg ${base}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+    case 'chevron-down':
+      return `<svg ${base}><path d="m6 9 6 6 6-6"/></svg>`;
+    case 'chevron-right':
+      return `<svg ${base}><path d="m9 18 6-6-6-6"/></svg>`;
+    case 'chevron-left':
+      return `<svg ${base}><path d="m15 18-6-6 6-6"/></svg>`;
+    case 'moon':
+      return `<svg ${base}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+    case 'sun':
+      return `<svg ${base}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+    case 'routes':
+      return `<svg ${base}><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>`;
+    case 'locate':
+      return `<svg ${base}><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>`;
+    case 'download':
+      return `<svg ${base}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+    case 'plus':
+      return `<svg ${base}><path d="M12 5v14"/><path d="M5 12h14"/></svg>`;
+    case 'minus':
+      return `<svg ${base}><path d="M5 12h14"/></svg>`;
+    case 'reset':
+      return `<svg ${base}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`;
+    case 'compass':
+      return `<svg ${base}><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`;
+    case 'bus':
+      return `<svg ${base}><rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16"/><path d="M8 17v2"/><path d="M16 17v2"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>`;
+    case 'star':
+      return `<svg ${base}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+    case 'star-filled':
+      return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+    case 'share':
+      return `<svg ${base}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
+    case 'message':
+      return `<svg ${base}><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`;
+    case 'home':
+      return `<svg ${base}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
+    case 'briefcase':
+      return `<svg ${base}><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`;
+    case 'cap':
+      return `<svg ${base}><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`;
+    case 'tag':
+      return `<svg ${base}><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>`;
+    case 'edit':
+      return `<svg ${base}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`;
+    case 'refresh':
+      return `<svg ${base}><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`;
+    case 'wifi-off':
+      return `<svg ${base}><line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>`;
+    default:
+      return '';
+  }
+}
+
+function favLabelIconName(label: string): string {
+  const norm = normalizeText(label);
+  if (norm === 'casa') return 'home';
+  if (norm === 'trabajo') return 'briefcase';
+  if (norm === 'uni' || norm === 'universidad') return 'cap';
+  return 'tag';
 }
 
 function loadFavorites(): Set<string> {
@@ -160,13 +233,13 @@ function saveFavoriteLabels(labels: Map<string, string>) {
   }
 }
 
-function formatFavLabelBadge(label?: string): { icon: string; text: string } | null {
+function formatFavLabelInfo(label?: string): { iconName: string; text: string } | null {
   if (!label) return null;
   const norm = normalizeText(label);
-  if (norm === 'casa') return { icon: '🏠', text: 'Casa' };
-  if (norm === 'trabajo') return { icon: '💼', text: 'Trabajo' };
-  if (norm === 'uni' || norm === 'universidad') return { icon: '🎓', text: label };
-  return { icon: '🏷️', text: label };
+  if (norm === 'casa') return { iconName: 'home', text: 'Casa' };
+  if (norm === 'trabajo') return { iconName: 'briefcase', text: 'Trabajo' };
+  if (norm === 'uni' || norm === 'universidad') return { iconName: 'cap', text: label };
+  return { iconName: 'tag', text: label };
 }
 
 function stopKey(stop: Stop): string {
@@ -189,297 +262,393 @@ function buildWhatsAppShareHref(text: string, url: string): string {
 }
 
 function buildAppShell(): string {
+  const logoSrc = `${import.meta.env.BASE_URL}pwa-192x192.png`;
   return `
-    <div class="flex flex-col h-dvh w-screen overflow-hidden bg-[#dce3ee] text-slate-950 dark:bg-[#1d2230] dark:text-[#edf1f7]">
-      <!-- Top Bar compacta estilo app nativa -->
-      <header class="pt-[env(safe-area-inset-top)] shrink-0 border-b border-slate-300 dark:border-[#3c4660] bg-[#eef2f7]/95 dark:bg-[#252b3b]/95 backdrop-blur-md z-30">
-        <div class="h-[54px] md:h-[60px] px-4 md:px-6 flex items-center justify-between gap-4 lg:gap-8">
-          <!-- Marca (solo icono) -->
-          <a href="${import.meta.env.BASE_URL}" id="brand-reset" aria-label="${APP_NAME} — Inicio" title="${APP_NAME}" class="inline-flex items-center justify-center shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-700 rounded-xl min-w-[44px] min-h-[44px]">
-            <img src="${import.meta.env.BASE_URL}pwa-192x192.png" alt="${APP_NAME}" class="w-9 h-9 rounded-xl shrink-0 shadow-xs object-cover" />
-          </a>
+    <div class="relative h-[100dvh] w-full overflow-hidden bg-neutral-100 text-neutral-950 dark:bg-[#0f0f0f] dark:text-neutral-100 lg:flex">
+      <!-- Área Principal Interactiva (Derecha en Escritorio, Fondo completo en Móvil) -->
+      <main class="relative flex-1 h-full w-full overflow-hidden bg-neutral-100 dark:bg-[#0f0f0f] lg:order-2">
+        <!-- Capa mapa base estrictamente en escala de grises -->
+        <canvas id="map-basemap" class="absolute inset-0 block w-full h-full pointer-events-none grayscale"></canvas>
+        <!-- Capa interactiva transparente (solo Verde Metro, Azul Interurbano, Rojo Urbano y monocromo) -->
+        <canvas id="transit-map" class="relative block w-full h-full touch-none select-none"></canvas>
 
-          <!-- Enlaces en escritorio -->
-          <nav class="hidden md:flex items-center gap-8 text-[15px] font-semibold" aria-label="Navegación principal">
-            <button data-nav="explorar" class="nav-link py-2 whitespace-nowrap shrink-0 border-b-2 border-transparent text-slate-700 hover:text-slate-950 dark:text-[#b4bfd4] dark:hover:text-[#edf1f7] ui-transition cursor-pointer">
-              Explorar
-            </button>
-            <button data-nav="lineas" class="nav-link py-2 whitespace-nowrap shrink-0 border-b-2 border-transparent text-slate-700 hover:text-slate-950 dark:text-[#b4bfd4] dark:hover:text-[#edf1f7] ui-transition cursor-pointer">
-              Líneas
-            </button>
-            <button data-nav="favoritos" class="nav-link py-2 whitespace-nowrap shrink-0 border-b-2 border-transparent text-slate-700 hover:text-slate-950 dark:text-[#b4bfd4] dark:hover:text-[#edf1f7] ui-transition cursor-pointer">
-              Favoritos
-            </button>
-          </nav>
+        <!-- Barra Flotante Superior Centrada (pt-safe, max-w-4xl) -->
+        <div class="pointer-events-none absolute inset-x-0 top-0 z-20 pt-safe">
+          <div class="mx-auto max-w-4xl px-3 pt-3 flex flex-col gap-2">
+            <!-- Fila 1: Selector principal compacto a la izquierda + Acciones rápidas cuadradas a la derecha -->
+            <div class="flex items-center justify-between gap-2">
+              <button
+                id="btn-open-quick-modal"
+                type="button"
+                aria-label="Abrir buscador y selector rápido"
+                class="pointer-events-auto min-h-[44px] max-w-[calc(100%-154px)] sm:max-w-md px-3.5 inline-flex items-center gap-2.5 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              >
+                <span class="text-neutral-500 dark:text-neutral-400">${svgIcon('search', 'w-4 h-4')}</span>
+                <span id="quick-selector-label" class="text-[13.5px] sm:text-sm font-semibold truncate">Granada · Red de transporte</span>
+                <span class="text-neutral-400 dark:text-neutral-500">${svgIcon('chevron-down', 'w-4 h-4')}</span>
+              </button>
 
-          <!-- Tema + Instalar PWA -->
-          <div class="flex items-center gap-2.5 shrink-0">
-            <button
-              id="theme-toggle"
-              type="button"
-              aria-label="Cambiar tema claro u oscuro"
-              class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-slate-800 dark:text-[#edf1f7] hover:bg-slate-100 dark:hover:bg-[#384158] active:scale-95 ui-transition cursor-pointer shadow-xs"
+              <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
+                <button
+                  id="btn-toggle-routes"
+                  type="button"
+                  aria-pressed="false"
+                  aria-label="Mostrar u ocultar líneas de rutas en el mapa"
+                  title="Mostrar u ocultar trazado de rutas"
+                  class="h-11 w-11 rounded-xl flex items-center justify-center backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  ${svgIcon('routes', 'w-5 h-5')}
+                </button>
+                <button
+                  id="btn-locate"
+                  type="button"
+                  title="Mi ubicación y paradas cercanas"
+                  aria-label="Mi ubicación"
+                  class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  ${svgIcon('locate', 'w-5 h-5')}
+                </button>
+                <button
+                  id="pwa-install-btn"
+                  type="button"
+                  title="Instalar aplicación"
+                  aria-label="Instalar aplicación"
+                  class="hidden h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  ${svgIcon('download', 'w-5 h-5')}
+                </button>
+                <button
+                  id="theme-toggle"
+                  type="button"
+                  aria-label="Cambiar tema claro u oscuro"
+                  title="Cambiar tema claro u oscuro"
+                  class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  <span id="theme-icon-moon">${svgIcon('moon', 'w-5 h-5')}</span>
+                  <span id="theme-icon-sun" class="hidden">${svgIcon('sun', 'w-5 h-5')}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Fila 2: Selector segmentado rápido en una fila -->
+            <div class="flex items-center justify-between gap-2">
+              <div
+                class="pointer-events-auto w-full sm:w-auto grid grid-cols-4 sm:inline-flex gap-1 p-1 rounded-2xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15"
+                role="group"
+                aria-label="Filtro de red de transporte"
+              >
+                <button
+                  type="button"
+                  data-mode="todos"
+                  class="mode-btn min-h-[44px] px-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  Todos
+                </button>
+                <button
+                  type="button"
+                  data-mode="urbano"
+                  class="mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.urbano}"></span>
+                  <span>Urbano</span>
+                </button>
+                <button
+                  type="button"
+                  data-mode="interurbano"
+                  class="mode-btn min-h-[44px] px-1.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.interurbano}"></span>
+                  <span class="sm:hidden">Interurb.</span>
+                  <span class="hidden sm:inline">Interurbano</span>
+                </button>
+                <button
+                  type="button"
+                  data-mode="metro"
+                  class="mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.metro}"></span>
+                  <span>Metro</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Aviso Offline monocromo -->
+            <div
+              id="offline-banner"
+              class="hidden pointer-events-auto self-start inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-md text-xs font-semibold"
             >
-              <svg id="theme-icon-moon" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-              <svg id="theme-icon-sun" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-            </button>
-            <button
-              id="pwa-install-btn"
-              type="button"
-              class="hidden min-h-[44px] px-4 py-2 rounded-2xl bg-slate-900 text-white dark:bg-[#7ee0c6] dark:text-[#18202c] dark:hover:bg-[#95e8d2] hover:bg-slate-800 text-sm font-bold whitespace-nowrap shrink-0 active:scale-95 ui-transition cursor-pointer shadow-xs"
-            >
-              Instalar app
-            </button>
+              ${svgIcon('wifi-off', 'w-3.5 h-3.5')}
+              <span>Offline · Red y horarios guardados</span>
+            </div>
           </div>
         </div>
-      </header>
 
-      <!-- Workspace Principal -->
-      <div class="relative flex-1 flex overflow-hidden">
-        <!-- Mapa interactivo -->
-        <main class="relative flex-1 h-full overflow-hidden bg-[#dde4ee] dark:bg-[#1d2230] md:order-2">
-          <canvas id="transit-map" class="block w-full h-full touch-none select-none"></canvas>
+        <!-- Tooltip flotante en escritorio -->
+        <div
+          id="map-tooltip"
+          class="hidden pointer-events-none absolute top-0 left-0 z-20 px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold shadow-md max-w-[280px] truncate"
+        ></div>
 
-          <!-- Selector GRANDE siempre visible para limpiar o rellenar el mapa en 1 toque -->
-          <div class="absolute top-3 left-3 right-3 md:right-auto z-10 pointer-events-none flex justify-start">
-            <div
-              class="pointer-events-auto w-full md:w-auto grid grid-cols-4 md:inline-flex gap-1.5 p-1.5 rounded-2xl bg-[#eef2f7]/95 dark:bg-[#252b3b]/95 backdrop-blur-md border border-slate-300 dark:border-[#434e6b] shadow-lg"
-              role="group"
-              aria-label="Selector rápido de red en el mapa"
+        <!-- Leyenda en escritorio (inferior izquierda) -->
+        <div class="hidden lg:flex items-center gap-4 absolute bottom-4 left-4 z-20 px-3.5 py-2 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-xs font-medium text-neutral-700 dark:text-neutral-300">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${MODE_COLORS.urbano}"></span>Bus Urbano</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${MODE_COLORS.interurbano}"></span>Interurbano</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${MODE_COLORS.metro}"></span>Metro</span>
+        </div>
+
+        <!-- Controles flotantes secundarios en esquina inferior derecha en escritorio -->
+        <div class="hidden lg:flex flex-col items-end gap-2 absolute bottom-4 right-4 z-20">
+          <div class="flex flex-col gap-1.5">
+            <button
+              id="btn-zoom-in"
+              type="button"
+              aria-label="Acercar mapa"
+              title="Acercar mapa"
+              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
             >
-              <button
-                type="button"
-                data-mode="todos"
-                class="mode-btn min-h-[48px] md:min-h-[46px] px-2 md:px-4 rounded-xl text-[13px] md:text-sm font-bold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 ui-transition cursor-pointer"
-              >
-                Todos
-              </button>
-              <button
-                type="button"
-                data-mode="urbano"
-                class="mode-btn min-h-[48px] md:min-h-[46px] px-2 md:px-4 rounded-xl text-[13px] md:text-sm font-bold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 ui-transition cursor-pointer"
-              >
-                <span class="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-[#f28b82] shrink-0"></span>
-                <span>Urbano</span>
-              </button>
-              <button
-                type="button"
-                data-mode="interurbano"
-                class="mode-btn min-h-[48px] md:min-h-[46px] px-1.5 md:px-4 rounded-xl text-[12.5px] md:text-sm font-bold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 ui-transition cursor-pointer"
-              >
-                <span class="w-2.5 h-2.5 rounded-full bg-blue-600 dark:bg-[#93c5fd] shrink-0"></span>
-                <span class="sm:hidden">Interurb.</span>
-                <span class="hidden sm:inline">Interurbano</span>
-              </button>
-              <button
-                type="button"
-                data-mode="metro"
-                class="mode-btn min-h-[48px] md:min-h-[46px] px-2 md:px-4 rounded-xl text-[13px] md:text-sm font-bold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 ui-transition cursor-pointer"
-              >
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 dark:bg-[#86efac] shrink-0"></span>
-                <span>Metro</span>
-              </button>
-            </div>
+              ${svgIcon('plus', 'w-5 h-5')}
+            </button>
+            <button
+              id="btn-zoom-out"
+              type="button"
+              aria-label="Alejar mapa"
+              title="Alejar mapa"
+              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              ${svgIcon('minus', 'w-5 h-5')}
+            </button>
+            <button
+              id="btn-reset-view"
+              type="button"
+              title="Centrar en Granada"
+              aria-label="Centrar mapa en Granada"
+              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              ${svgIcon('reset', 'w-5 h-5')}
+            </button>
           </div>
 
-          <!-- Tooltip flotante en escritorio -->
-          <div
-            id="map-tooltip"
-            class="hidden pointer-events-none absolute top-0 left-0 z-10 px-3 py-2 rounded-xl bg-slate-900 text-white dark:bg-[#2f374b] dark:text-[#edf1f7] dark:border dark:border-[#434e6b] text-sm font-semibold shadow-md max-w-[280px] truncate"
-          ></div>
-
-          <!-- Controles flotantes del mapa (debajo del selector en móvil, esquina superior derecha en escritorio) -->
-          <div class="absolute top-[86px] md:top-3 right-3 z-10 flex flex-col items-end gap-3">
-            <div class="flex items-center gap-2.5">
-              <button
-                id="btn-toggle-routes"
-                type="button"
-                aria-pressed="false"
-                title="Mostrar u ocultar líneas de rutas en el mapa global"
-                class="min-h-[48px] px-3.5 inline-flex items-center gap-2 rounded-2xl border shadow-md text-xs md:text-sm font-bold whitespace-nowrap active:scale-95 ui-transition cursor-pointer"
-              >
-                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
-                <span id="btn-toggle-routes-label">Sin rutas</span>
-              </button>
-              <button
-                id="btn-locate"
-                type="button"
-                title="Mi ubicación y paradas cercanas"
-                aria-label="Mi ubicación"
-                class="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-2xl bg-[#eef2f7]/95 dark:bg-[#252b3b]/95 backdrop-blur-md border border-slate-300 dark:border-[#434e6b] text-slate-900 dark:text-[#edf1f7] shadow-md hover:bg-white dark:hover:bg-[#2f374b] active:scale-95 ui-transition cursor-pointer"
-              >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
-              </button>
-            </div>
-            <div class="flex flex-col rounded-2xl bg-[#eef2f7]/95 dark:bg-[#252b3b]/95 backdrop-blur-md border border-slate-300 dark:border-[#434e6b] shadow-md overflow-hidden">
-              <button
-                id="btn-zoom-in"
-                type="button"
-                aria-label="Acercar mapa"
-                class="min-w-[48px] min-h-[48px] flex items-center justify-center text-slate-900 dark:text-[#edf1f7] hover:bg-white dark:hover:bg-[#2f374b] border-b border-slate-300 dark:border-[#434e6b] active:scale-95 ui-transition cursor-pointer"
-              >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-              </button>
-              <button
-                id="btn-zoom-out"
-                type="button"
-                aria-label="Alejar mapa"
-                class="min-w-[48px] min-h-[48px] flex items-center justify-center text-slate-900 dark:text-[#edf1f7] hover:bg-white dark:hover:bg-[#2f374b] border-b border-slate-300 dark:border-[#434e6b] active:scale-95 ui-transition cursor-pointer"
-              >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M5 12h14"/></svg>
-              </button>
-              <button
-                id="btn-reset-view"
-                type="button"
-                title="Centrar en Granada"
-                aria-label="Centrar mapa en Granada"
-                class="min-w-[48px] min-h-[48px] flex items-center justify-center text-slate-900 dark:text-[#edf1f7] hover:bg-white dark:hover:bg-[#2f374b] active:scale-95 ui-transition cursor-pointer"
-              >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- Leyenda y escala en escritorio -->
-          <div class="hidden md:flex items-center gap-4 absolute bottom-3 left-3 z-10 px-3.5 py-2 rounded-xl bg-[#eef2f7]/95 dark:bg-[#252b3b]/95 backdrop-blur-md border border-slate-300 dark:border-[#434e6b] text-xs font-semibold text-slate-800 dark:text-[#d5dceb] shadow-sm">
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-red-600 dark:bg-[#f28b82] inline-block"></span>Bus Urbano</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-600 dark:bg-[#93c5fd] inline-block"></span>Interurbano</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600 dark:bg-[#86efac] inline-block"></span>Metro</span>
-          </div>
-
-          <div class="hidden md:flex items-center gap-3 absolute bottom-3 right-3 z-10">
-            <span class="px-2.5 py-1 rounded-lg bg-[#eef2f7]/90 dark:bg-[#252b3b]/90 text-[10px] font-medium text-slate-700 dark:text-[#b4bfd4] border border-slate-300/70 dark:border-[#434e6b]/70">
-              © CARTO · OpenStreetMap
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-lg bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md ring-1 ring-black/10 dark:ring-white/15 text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+              © CARTO · OSM
             </span>
             <div
               id="map-scale"
-              class="px-2 py-0.5 text-[11px] font-mono-num font-semibold text-slate-800 dark:text-[#edf1f7] border-b-2 border-x border-slate-600 dark:border-[#8b98b8] bg-[#eef2f7]/90 dark:bg-[#252b3b]/90 text-center"
+              class="px-2 py-0.5 text-[11px] font-mono-num font-medium text-neutral-700 dark:text-neutral-300 border-b-2 border-x border-neutral-500 dark:border-neutral-400 bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md text-center"
             >
               500 m
             </div>
           </div>
+        </div>
+      </main>
 
-          <span class="md:hidden absolute top-[86px] left-3 z-10 px-2.5 py-1 rounded-lg bg-[#eef2f7]/90 dark:bg-[#252b3b]/90 backdrop-blur-sm border border-slate-300/70 dark:border-[#434e6b]/70 text-[10px] font-medium text-slate-700 dark:text-[#b4bfd4] pointer-events-none">
-            © CARTO · OSM
-          </span>
-
-          <!-- Aviso modo Offline -->
-          <div
-            id="offline-banner"
-            class="hidden absolute top-[122px] md:top-[70px] left-3 z-20 px-3 py-1.5 rounded-xl bg-amber-700 dark:bg-[#eab308] dark:text-[#18202c] text-white text-xs font-bold shadow-md"
-          >
-            Offline · Red y horarios guardados
-          </div>
-        </main>
-
-        <!-- Panel Lateral (Escritorio) / Hoja Inferior Deslizable 3 estados (Móvil) -->
-        <aside
-          id="side-panel"
-          class="
-            fixed md:static left-0 right-0 z-20
-            bottom-[calc(66px+env(safe-area-inset-bottom))] md:bottom-auto
-            h-[78dvh] md:h-full md:w-[440px] lg:w-[470px] md:shrink-0 md:order-1
-            bg-[#eef2f7]/98 dark:bg-[#252b3b]/98 md:bg-[#eef2f7] md:dark:bg-[#252b3b] backdrop-blur-xl md:backdrop-blur-none
-            border-t md:border-t-0 md:border-r border-slate-300 dark:border-[#3c4660]
-            rounded-t-3xl md:rounded-none
-            flex flex-col
-            shadow-[0_-14px_36px_rgba(15,23,42,0.18)] md:shadow-none
-            sheet-spring md:transform-none!
-          "
-        >
-          <!-- Zona de arrastre táctil amplia móvil -->
-          <div
-            id="mobile-sheet-drag-zone"
-            class="md:hidden min-h-[42px] px-4 pt-3 pb-2.5 shrink-0 touch-none select-none cursor-grab active:cursor-grabbing flex items-center justify-center"
-          >
-            <div class="w-14 h-1.5 rounded-full bg-slate-400 dark:bg-[#536080]"></div>
-          </div>
-
-          <!-- Buscador directo y grande -->
-          <div class="px-4 pt-1 md:pt-4 pb-3 border-b border-slate-300 dark:border-[#3c4660] shrink-0">
-            <div class="relative flex items-center">
-              <svg class="w-5 h-5 text-slate-600 dark:text-[#98a5c2] absolute left-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input
-                id="search-input"
-                type="search"
-                autocomplete="off"
-                placeholder="Buscar parada, código o línea..."
-                class="w-full min-h-[50px] pl-11 pr-11 py-2.5 text-base font-medium rounded-2xl bg-white dark:bg-[#2f374b] text-slate-950 dark:text-[#edf1f7] placeholder:text-slate-500 dark:placeholder:text-[#96a3be] border border-slate-300 dark:border-[#434e6b] focus:border-slate-600 dark:focus:border-[#7ee0c6] focus:outline-none ui-transition shadow-2xs"
-              />
-              <button
-                id="search-clear"
-                type="button"
-                aria-label="Limpiar búsqueda"
-                class="hidden absolute right-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-[#b4bfd4] hover:text-slate-950 dark:hover:text-white rounded-xl cursor-pointer"
-              >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- Contenido dinámico scrollable -->
-          <div id="panel-body" class="flex-1 overflow-y-auto thin-scroll px-4 py-3.5 pb-8 md:pb-5">
-            <div class="py-12 text-center text-base font-medium text-slate-700 dark:text-[#b4bfd4]">Cargando red de transporte de Granada...</div>
-          </div>
-        </aside>
-      </div>
-
-      <!-- Barra de pestañas inferior nativa (solo móvil) -->
-      <nav
-        aria-label="Pestañas principales"
-        class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#eef2f7]/98 dark:bg-[#252b3b]/98 backdrop-blur-xl border-t border-slate-300 dark:border-[#3c4660] pb-[env(safe-area-inset-bottom)]"
+      <!-- Panel Lateral Izquierdo (Escritorio lg+) / Hoja Inferior Deslizable 3 alturas (< lg) -->
+      <aside
+        id="side-panel"
+        class="
+          fixed inset-x-0 z-30
+          bottom-[calc(64px+env(safe-area-inset-bottom,0px))] lg:bottom-auto
+          h-[78dvh] lg:static lg:h-full lg:w-[410px] lg:shrink-0 lg:order-1
+          bg-white/95 dark:bg-[#171717]/95
+          backdrop-blur-xl lg:backdrop-blur-none
+          border-t lg:border-t-0 lg:border-r border-neutral-200 dark:border-neutral-800
+          rounded-t-3xl lg:rounded-none
+          flex flex-col
+          shadow-2xl lg:shadow-none
+          sheet-spring lg:transform-none!
+        "
       >
-        <div class="grid grid-cols-3 h-[66px]">
+        <!-- 1. Cabecera superior limpia en Escritorio (únicamente logotipo h-11 w-11 rounded-xl) -->
+        <div class="hidden lg:flex items-center px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+          <a
+            href="${import.meta.env.BASE_URL}"
+            id="brand-reset"
+            aria-label="${APP_NAME} — Inicio"
+            title="${APP_NAME}"
+            class="inline-flex items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white active:scale-[0.98] ui-transition"
+          >
+            <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
+          </a>
+        </div>
+
+        <!-- Tirador superior táctil + barra de título breve y dato meta tabular en Móvil -->
+        <div
+          id="mobile-sheet-drag-zone"
+          class="lg:hidden shrink-0 touch-none select-none cursor-grab active:cursor-grabbing px-4 pt-2.5 pb-2.5 border-b border-neutral-200 dark:border-neutral-800"
+        >
+          <div class="mx-auto h-1.5 w-11 rounded-full bg-neutral-300 dark:bg-neutral-700 mb-2"></div>
+          <div class="flex items-center justify-between gap-3">
+            <span id="sheet-title" class="text-sm font-bold text-neutral-950 dark:text-white truncate">Explorar</span>
+            <span id="sheet-meta" class="text-xs font-mono-num text-neutral-500 dark:text-neutral-400 shrink-0">Granada</span>
+          </div>
+        </div>
+
+        <!-- Buscador limpio -->
+        <div class="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+          <div class="relative flex items-center">
+            <span class="text-neutral-500 dark:text-neutral-400 absolute left-3.5 pointer-events-none">${svgIcon('search', 'w-4 h-4')}</span>
+            <input
+              id="search-input"
+              type="search"
+              autocomplete="off"
+              placeholder="Buscar parada, código o línea..."
+              class="w-full min-h-[44px] pl-10 pr-11 py-2 text-sm font-medium rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] text-neutral-950 dark:text-neutral-100 placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none ui-transition"
+            />
+            <button
+              id="search-clear"
+              type="button"
+              aria-label="Limpiar búsqueda"
+              class="hidden absolute right-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white rounded-xl cursor-pointer active:scale-[0.98] ui-transition"
+            >
+              ${svgIcon('close', 'w-4 h-4')}
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Cuerpo central con scroll interno discreto (.native-scroll) -->
+        <div id="panel-body" class="flex-1 overflow-y-auto native-scroll px-4 py-3 pb-8 lg:pb-4">
+          <div class="py-12 text-center text-sm font-medium text-neutral-500 dark:text-neutral-400">Cargando red de transporte de Granada...</div>
+        </div>
+
+        <!-- 3. Barra inferior fija dentro del panel lateral en Escritorio (grid-cols-3) -->
+        <nav
+          aria-label="Navegación principal escritorio"
+          class="hidden lg:grid grid-cols-3 gap-1 p-1.5 shrink-0 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f]"
+        >
           <button
             type="button"
             data-nav="explorar"
-            class="nav-link-mob flex flex-col items-center justify-center gap-1 min-h-[50px] active:scale-95 ui-transition cursor-pointer"
+            class="nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer"
           >
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-            <span class="text-xs font-bold tracking-tight">Explorar</span>
+            ${svgIcon('compass', 'w-4 h-4')}
+            <span>Explorar</span>
           </button>
           <button
             type="button"
             data-nav="lineas"
-            class="nav-link-mob flex flex-col items-center justify-center gap-1 min-h-[50px] active:scale-95 ui-transition cursor-pointer"
+            class="nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer"
           >
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16"/><path d="M8 17v2"/><path d="M16 17v2"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>
-            <span class="text-xs font-bold tracking-tight">Líneas</span>
+            ${svgIcon('bus', 'w-4 h-4')}
+            <span>Líneas</span>
           </button>
           <button
             type="button"
             data-nav="favoritos"
-            class="nav-link-mob flex flex-col items-center justify-center gap-1 min-h-[50px] active:scale-95 ui-transition cursor-pointer"
+            class="nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer"
           >
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span class="text-xs font-bold tracking-tight">Favoritos</span>
+            ${svgIcon('star', 'w-4 h-4')}
+            <span>Favoritos</span>
           </button>
-        </div>
+        </nav>
+      </aside>
+
+      <!-- Barra inferior fija móvil (< lg) -->
+      <nav
+        aria-label="Pestañas principales"
+        class="lg:hidden fixed inset-x-0 bottom-0 z-40 h-[calc(64px+env(safe-area-inset-bottom,0px))] pb-safe grid grid-cols-3 bg-white/95 dark:bg-[#171717]/95 backdrop-blur-xl border-t border-neutral-200 dark:border-neutral-800"
+      >
+        <button
+          type="button"
+          data-nav="explorar"
+          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer"
+        >
+          ${svgIcon('compass', 'w-5 h-5')}
+          <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Explorar</span>
+        </button>
+        <button
+          type="button"
+          data-nav="lineas"
+          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer"
+        >
+          ${svgIcon('bus', 'w-5 h-5')}
+          <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Líneas</span>
+        </button>
+        <button
+          type="button"
+          data-nav="favoritos"
+          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer"
+        >
+          ${svgIcon('star', 'w-5 h-5')}
+          <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Favoritos</span>
+        </button>
       </nav>
 
+      <!-- Modal Selector a Pantalla Completa -->
+      <div
+        id="quick-modal"
+        class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md flex flex-col pt-safe pb-safe"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Selector rápido de paradas y líneas"
+      >
+        <div class="mx-auto w-full max-w-4xl flex flex-col h-full px-4 py-3">
+          <!-- Cabecera modal: solo logotipo + botón de cierre -->
+          <div class="flex items-center justify-between gap-3 pb-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+            <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
+            <button
+              id="quick-modal-close"
+              type="button"
+              aria-label="Cerrar selector"
+              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              ${svgIcon('close', 'w-5 h-5')}
+            </button>
+          </div>
+
+          <!-- Buscador superior limpio -->
+          <div class="py-3 shrink-0">
+            <div class="relative flex items-center">
+              <span class="text-neutral-500 dark:text-neutral-400 absolute left-3.5 pointer-events-none">${svgIcon('search', 'w-4 h-4')}</span>
+              <input
+                id="quick-modal-search"
+                type="search"
+                autocomplete="off"
+                placeholder="Buscar parada, código, municipio o línea..."
+                class="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-white dark:bg-[#171717] text-neutral-950 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none text-sm font-medium ui-transition"
+              />
+            </div>
+          </div>
+
+          <!-- Rejilla de tarjetas grid-cols-1 sm:grid-cols-2 gap-2 -->
+          <div id="quick-modal-body" class="flex-1 overflow-y-auto native-scroll pb-6"></div>
+        </div>
+      </div>
+
       <!-- Modal de instalación iOS Safari -->
-      <div id="ios-install-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-        <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-[#252b3b] border border-slate-300 dark:border-[#434e6b] p-6 shadow-xl">
-          <h3 class="text-base font-bold text-slate-950 dark:text-[#edf1f7]">Instalar en iPhone o iPad</h3>
-          <p class="mt-2 text-sm text-slate-700 dark:text-[#b4bfd4] leading-relaxed">
-            1. Pulsa el botón <strong>Compartir</strong> en la barra inferior de Safari.<br />
-            2. Desliza y elige <strong>Añadir a pantalla de inicio</strong>.
+      <div id="ios-install-modal" class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md flex items-center justify-center p-4 pt-safe pb-safe">
+        <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl">
+          <div class="flex items-center justify-between mb-4">
+            <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale" />
+            <button
+              id="ios-install-x"
+              type="button"
+              aria-label="Cerrar"
+              class="h-11 w-11 rounded-xl flex items-center justify-center bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              ${svgIcon('close', 'w-5 h-5')}
+            </button>
+          </div>
+          <h3 class="text-base font-bold text-neutral-950 dark:text-white">Instalar en iPhone o iPad</h3>
+          <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
+            1. Pulsa el botón <strong class="text-neutral-950 dark:text-white">Compartir</strong> en la barra inferior de Safari.<br />
+            2. Desliza y elige <strong class="text-neutral-950 dark:text-white">Añadir a pantalla de inicio</strong>.
           </p>
           <button
             id="ios-install-close"
             type="button"
-            class="mt-5 w-full min-h-[48px] rounded-2xl bg-slate-900 dark:bg-[#7ee0c6] text-white dark:text-[#18202c] text-sm font-bold cursor-pointer"
+            class="mt-5 w-full min-h-[44px] rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-sm font-semibold active:scale-[0.98] ui-transition cursor-pointer"
           >
             Entendido
           </button>
         </div>
       </div>
+
       <!-- Toast de feedback sin bloqueo -->
       <div
         id="app-toast"
         role="status"
         aria-live="polite"
-        class="pointer-events-none hidden fixed top-[90px] md:top-[74px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white dark:bg-[#7ee0c6] dark:text-[#18202c] text-sm font-bold shadow-xl whitespace-nowrap"
+        class="pointer-events-none hidden fixed top-[128px] lg:top-[120px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold shadow-xl whitespace-nowrap"
       ></div>
     </div>
   `;
@@ -496,6 +665,9 @@ async function bootstrap() {
   const iosModal = document.getElementById('ios-install-modal') as HTMLElement;
   const iosCloseBtn = document.getElementById('ios-install-close') as HTMLButtonElement;
   initPWAInstall(pwaInstallBtn, iosModal, iosCloseBtn);
+  document.getElementById('ios-install-x')?.addEventListener('click', () => {
+    iosModal.classList.add('hidden');
+  });
   initOnlineStatus(document.getElementById('offline-banner') as HTMLElement);
 
   const savedTheme = localStorage.getItem(THEME_KEY);
@@ -507,6 +679,8 @@ async function bootstrap() {
     tab: 'explorar',
     modeFilter: 'todos',
     query: '',
+    modalQuery: '',
+    modalOpen: false,
     stops: [],
     routes: [],
     routesByKey: new Map(),
@@ -569,17 +743,22 @@ async function bootstrap() {
 
   const sidePanel = document.getElementById('side-panel') as HTMLElement;
   const dragZone = document.getElementById('mobile-sheet-drag-zone') as HTMLElement;
+  const sheetTitleEl = document.getElementById('sheet-title') as HTMLElement;
+  const sheetMetaEl = document.getElementById('sheet-meta') as HTMLElement;
+  const quickSelectorLabel = document.getElementById('quick-selector-label') as HTMLElement;
   const panelBody = document.getElementById('panel-body') as HTMLElement;
   const searchInput = document.getElementById('search-input') as HTMLInputElement;
   const searchClear = document.getElementById('search-clear') as HTMLButtonElement;
   const toggleRoutesBtn = document.getElementById('btn-toggle-routes') as HTMLButtonElement;
-  const toggleRoutesLabel = document.getElementById('btn-toggle-routes-label') as HTMLElement;
+  const quickModal = document.getElementById('quick-modal') as HTMLElement;
+  const quickModalSearch = document.getElementById('quick-modal-search') as HTMLInputElement;
+  const quickModalBody = document.getElementById('quick-modal-body') as HTMLElement;
 
-  const isMobile = () => window.innerWidth < 768;
+  const isMobile = () => window.innerWidth < 1024;
 
   const getSheetTranslateY = (snap: SheetSnap): number => {
     const h = sidePanel.offsetHeight || window.innerHeight * 0.78;
-    const peekVisiblePx = 108;
+    const peekVisiblePx = 64;
     if (snap === 'full') return 0;
     if (snap === 'half') return Math.round(h * 0.42);
     return Math.max(0, h - peekVisiblePx);
@@ -589,7 +768,7 @@ async function bootstrap() {
     if (!isMobile()) return 0;
     const h = sidePanel.offsetHeight || window.innerHeight * 0.78;
     const visibleSheet = h - getSheetTranslateY(state.sheetSnap);
-    return Math.max(0, visibleSheet + 66);
+    return Math.max(0, visibleSheet + 64);
   };
 
   const applySheetSnap = (snap: SheetSnap, animate = true) => {
@@ -604,12 +783,13 @@ async function bootstrap() {
   };
 
   const map = new GranadaTransitMap(
+    document.getElementById('map-basemap') as HTMLCanvasElement,
     document.getElementById('transit-map') as HTMLCanvasElement,
     document.getElementById('map-tooltip') as HTMLElement,
     document.getElementById('map-scale'),
     {
       onSelectStop: (stop) => {
-        selectStop(stop);
+        void selectStop(stop);
       },
       onMapInteract: () => {
         if (isMobile() && state.sheetSnap !== 'peek') {
@@ -624,6 +804,8 @@ async function bootstrap() {
     document.documentElement.classList.toggle('dark', dark);
     document.getElementById('theme-icon-moon')?.classList.toggle('hidden', dark);
     document.getElementById('theme-icon-sun')?.classList.toggle('hidden', !dark);
+    const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.content = dark ? '#0f0f0f' : '#f5f5f5';
     try {
       localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
     } catch {
@@ -638,13 +820,13 @@ async function bootstrap() {
     state.showGlobalRoutes = show;
     map.setShowGlobalRoutes(show);
     toggleRoutesBtn.setAttribute('aria-pressed', String(show));
-    toggleRoutesLabel.textContent = show ? 'Rutas' : 'Sin rutas';
+    toggleRoutesBtn.title = show ? 'Ocultar trazado de rutas' : 'Mostrar trazado de rutas';
     if (show) {
       toggleRoutesBtn.className =
-        'min-h-[48px] px-3.5 inline-flex items-center gap-2 rounded-2xl border shadow-md text-xs md:text-sm font-bold whitespace-nowrap active:scale-95 ui-transition cursor-pointer bg-slate-900 text-white border-slate-900 dark:bg-[#7ee0c6] dark:text-[#18202c] dark:border-[#7ee0c6]';
+        'h-11 w-11 rounded-xl flex items-center justify-center backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition cursor-pointer bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
     } else {
       toggleRoutesBtn.className =
-        'min-h-[48px] px-3.5 inline-flex items-center gap-2 rounded-2xl border shadow-md text-xs md:text-sm font-bold whitespace-nowrap active:scale-95 ui-transition cursor-pointer bg-[#eef2f7]/95 text-slate-800 border-slate-300 dark:bg-[#252b3b]/95 dark:text-[#edf1f7] dark:border-[#434e6b]';
+        'h-11 w-11 rounded-xl flex items-center justify-center backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition cursor-pointer bg-white/92 dark:bg-[#171717]/92 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c]';
     }
     try {
       localStorage.setItem(ROUTES_VIS_KEY, String(show));
@@ -849,6 +1031,9 @@ async function bootstrap() {
     }
   };
 
+  const matchesMode = (mode: TransitMode): boolean =>
+    state.modeFilter === 'todos' || state.modeFilter === mode;
+
   const getOrderedFavoriteStops = (respectModeFilter = true): Stop[] => {
     const all = Array.from(state.favorites)
       .map((k) => state.stopsByKey.get(k))
@@ -936,22 +1121,53 @@ async function bootstrap() {
     }
   };
 
+  const syncHeaderAndSheetMeta = () => {
+    if (state.selectedStop) {
+      sheetTitleEl.textContent = state.selectedStop.name;
+      sheetMetaEl.textContent = `${modeLabel(state.selectedStop.mode)} · ${state.selectedStop.code}`;
+      quickSelectorLabel.textContent = `${state.selectedStop.name} · Cód. ${state.selectedStop.code}`;
+      return;
+    }
+    if (state.selectedRoute) {
+      sheetTitleEl.textContent = `Línea ${state.selectedRoute.id}`;
+      sheetMetaEl.textContent = modeLabel(state.selectedRoute.mode);
+      quickSelectorLabel.textContent = `Línea ${state.selectedRoute.id} · ${state.selectedRoute.name}`;
+      return;
+    }
+
+    if (state.tab === 'lineas') {
+      const count = state.routes.filter((r) => matchesMode(r.mode)).length;
+      sheetTitleEl.textContent = 'Líneas';
+      sheetMetaEl.textContent = `${count} líneas`;
+    } else if (state.tab === 'favoritos') {
+      const count = getOrderedFavoriteStops(true).length;
+      sheetTitleEl.textContent = 'Favoritos';
+      sheetMetaEl.textContent = `${count} guardadas`;
+    } else {
+      const count = state.stops.filter((s) => matchesMode(s.mode)).length;
+      sheetTitleEl.textContent = state.userPos ? 'Cerca de ti' : 'Explorar';
+      sheetMetaEl.textContent = count > 0 ? `${count} paradas` : 'Granada';
+    }
+
+    quickSelectorLabel.textContent =
+      state.modeFilter === 'todos'
+        ? 'Granada · Buscar parada o línea'
+        : `${modeLabel(state.modeFilter)} · Buscar`;
+  };
+
   const updateNavAndModeButtons = () => {
     document.querySelectorAll<HTMLButtonElement>('.nav-link').forEach((btn) => {
       const active = btn.dataset.nav === state.tab;
-      btn.classList.toggle('border-slate-950', active);
-      btn.classList.toggle('dark:border-[#7ee0c6]', active);
-      btn.classList.toggle('text-slate-950', active);
-      btn.classList.toggle('dark:text-[#edf1f7]', active);
-      btn.classList.toggle('border-transparent', !active);
+      btn.className = active
+        ? 'nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200'
+        : 'nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer text-neutral-500 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white';
     });
 
     document.querySelectorAll<HTMLButtonElement>('.nav-link-mob').forEach((btn) => {
       const active = btn.dataset.nav === state.tab;
-      btn.classList.toggle('text-emerald-800', active);
-      btn.classList.toggle('dark:text-[#7ee0c6]', active);
-      btn.classList.toggle('text-slate-600', !active);
-      btn.classList.toggle('dark:text-[#98a5c2]', !active);
+      btn.className = active
+        ? 'nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer text-neutral-950 dark:text-white'
+        : 'nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer text-neutral-500 dark:text-neutral-400';
     });
 
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
@@ -961,127 +1177,123 @@ async function bootstrap() {
 
       if (active) {
         btn.className =
-          'mode-btn min-h-[48px] md:min-h-[46px] px-2 md:px-4 rounded-xl text-[13px] md:text-sm font-extrabold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 ui-transition cursor-pointer bg-slate-900 text-white shadow-sm dark:bg-[#7ee0c6] dark:text-[#18202c]';
+          'mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer bg-neutral-900 text-white dark:bg-white dark:text-neutral-950';
       } else {
         btn.className =
-          'mode-btn min-h-[48px] md:min-h-[46px] px-2 md:px-4 rounded-xl text-[13px] md:text-sm font-bold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-95 ui-transition cursor-pointer bg-white/80 text-slate-800 hover:bg-white dark:bg-[#2f374b] dark:text-[#d5dceb] dark:hover:bg-[#384158]';
+          'mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-[#1c1c1c]';
       }
     });
+
+    syncHeaderAndSheetMeta();
   };
 
-  const matchesMode = (mode: TransitMode): boolean =>
-    state.modeFilter === 'todos' || state.modeFilter === mode;
-
+  // Distintivo de línea usando exclusivamente los 3 colores (#62C74E Metro, #4E8DC7 Interurbano, #C74E4E Urbano)
   const renderLineBadge = (
     id: string,
-    color: string,
-    textColor: string,
     mode: TransitMode,
     size: 'compact' | 'normal' | 'large' = 'normal'
   ) => {
-    const bg = color && color !== 'FFFFFF' ? `#${color}` : modeAccentColor(mode, false);
-    const fg = textColor && color !== 'FFFFFF' ? `#${textColor}` : '#ffffff';
+    const bg = modeAccentColor(mode);
+    const fg = mode === 'metro' ? '#0a0a0a' : '#ffffff';
     const sizeCls =
       size === 'large'
-        ? 'min-w-[3.25rem] h-10 px-2.5 rounded-xl text-base font-extrabold'
+        ? 'min-w-[3rem] h-10 px-2.5 rounded-xl text-sm font-bold'
         : size === 'compact'
-          ? 'min-w-[2.25rem] h-7 px-2 rounded-lg text-xs font-extrabold'
-          : 'min-w-[3rem] h-8 px-2 rounded-lg text-sm font-bold';
-    return `<span class="inline-flex items-center justify-center ${sizeCls} tabular-nums shrink-0 shadow-2xs" style="background-color:${escapeHtml(bg)};color:${escapeHtml(fg)}">${escapeHtml(id)}</span>`;
+          ? 'min-w-[2.1rem] h-7 px-2 rounded-lg text-xs font-bold'
+          : 'min-w-[2.75rem] h-8 px-2 rounded-lg text-xs font-bold';
+    return `<span class="inline-flex items-center justify-center ${sizeCls} font-mono-num shrink-0" style="background-color:${bg};color:${fg}">${escapeHtml(id)}</span>`;
   };
 
   const renderStopRow = (stop: Stop, distanceMeters?: number) => {
     const key = stopKey(stop);
     const isFav = state.favorites.has(key);
-    const favBadge = formatFavLabelBadge(state.favoriteLabels.get(key));
-    const linesStr = stop.lines.length > 0 ? `Líneas ${stop.lines.slice(0, 5).join(', ')}` : 'Parada';
-    const distStr =
-      distanceMeters !== undefined
-        ? ` · ${formatDistance(distanceMeters)} (${walkingMinutes(distanceMeters)})`
-        : '';
-    const munStr = stop.municipality ? ` · ${stop.municipality}` : '';
-    const dotColor = modeAccentColor(stop.mode, state.darkTheme);
+    const favInfo = formatFavLabelInfo(state.favoriteLabels.get(key));
+    const dotColor = modeAccentColor(stop.mode);
+
+    const metaParts: string[] = [];
+    if (favInfo) metaParts.push(favInfo.text);
+    metaParts.push(modeLabel(stop.mode));
+    metaParts.push(`Cód. ${stop.code}`);
+    if (stop.municipality) metaParts.push(stop.municipality);
+    if (distanceMeters !== undefined) {
+      metaParts.push(`${formatDistance(distanceMeters)} (${walkingMinutes(distanceMeters)})`);
+    }
+    if (stop.lines.length > 0) {
+      metaParts.push(`L${stop.lines.slice(0, 5).join(', ')}`);
+    }
+
     return `
       <button
         type="button"
         data-stop-key="${escapeHtml(key)}"
-        class="stop-row w-full min-h-[68px] py-3 px-3.5 mb-2 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] flex items-center justify-between gap-3 text-left hover:border-slate-400 dark:hover:border-[#7ee0c6] active:scale-[0.99] ui-transition cursor-pointer shadow-2xs"
+        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
       >
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${dotColor}"></span>
-            ${
-              favBadge
-                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#384158] border border-slate-300/80 dark:border-[#4c5878] text-[11px] font-extrabold text-slate-800 dark:text-[#edf1f7] shrink-0">${favBadge.icon} ${escapeHtml(favBadge.text)}</span>`
-                : ''
-            }
-            <span class="text-[15px] md:text-base font-bold text-slate-950 dark:text-[#edf1f7] truncate">${escapeHtml(stop.name)}</span>
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotColor}"></span>
+            <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(stop.name)}</span>
           </div>
-          <div class="mt-1 pl-5.5 text-[13px] font-medium text-slate-700 dark:text-[#b4bfd4] truncate tabular-nums">
-            ${escapeHtml(modeLabel(stop.mode))} · Cód. ${escapeHtml(stop.code)}${escapeHtml(munStr)}${escapeHtml(distStr)} · ${escapeHtml(linesStr)}
+          <div class="mt-0.5 pl-5 text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">
+            ${escapeHtml(metaParts.join(' · '))}
           </div>
         </div>
-        <span class="text-lg font-bold ${isFav ? 'text-amber-500 dark:text-[#fcd34d]' : 'text-slate-500 dark:text-[#98a5c2]'} shrink-0">${isFav ? '★' : '›'}</span>
+        <span class="text-neutral-500 dark:text-neutral-400 shrink-0">
+          ${isFav ? `<span class="text-neutral-950 dark:text-white">${svgIcon('star-filled', 'w-4 h-4')}</span>` : svgIcon('chevron-right', 'w-4 h-4')}
+        </span>
       </button>
     `;
   };
 
-  const renderFavoriteStopCard = (stop: Stop, showLivePreview: boolean, allowLabelEdit = false) => {
+  const renderFavoriteStopRow = (stop: Stop, showLivePreview: boolean, allowLabelEdit = false) => {
     const key = stopKey(stop);
     const labelText = state.favoriteLabels.get(key) || '';
-    const favBadge = formatFavLabelBadge(labelText);
-    const munStr = stop.municipality ? ` · ${stop.municipality}` : '';
-    const dotColor = modeAccentColor(stop.mode, state.darkTheme);
+    const favInfo = formatFavLabelInfo(labelText);
+    const dotColor = modeAccentColor(stop.mode);
     const preview = showLivePreview ? state.favPreviews.get(key) : undefined;
     const isEditingLabel = allowLabelEdit && state.editingFavLabelKey === key;
+
+    const metaParts: string[] = [];
+    if (favInfo) metaParts.push(favInfo.text);
+    metaParts.push(modeLabel(stop.mode));
+    metaParts.push(`Cód. ${stop.code}`);
+    if (stop.municipality) metaParts.push(stop.municipality);
 
     let previewHtml = '';
     if (showLivePreview) {
       if (!preview || (preview.loading && !preview.result)) {
         previewHtml = `
-          <div class="mt-2 pt-2 border-t border-slate-200 dark:border-[#3c4660] flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-[#b4bfd4]">
-            <span class="w-2 h-2 rounded-full bg-slate-400 animate-pulse"></span>
+          <div class="mt-2.5 pl-5 text-xs text-neutral-500 dark:text-neutral-400">
             Consultando próximas salidas...
           </div>
         `;
       } else if (preview.result) {
         const res = preview.result;
         const nextItems = res.arrivals.slice(0, 2);
-        const isOffline = res.source !== 'realtime';
-        const statusDot = isOffline
-          ? 'bg-amber-600 dark:bg-[#fcd34d]'
-          : 'bg-emerald-600 dark:bg-[#7ee0c6]';
-        const statusLabel = isOffline ? 'Offline' : 'Online';
+        const statusLabel = res.source !== 'realtime' ? 'Offline' : 'Online';
 
         if (nextItems.length > 0) {
           previewHtml = `
-            <div class="mt-3 pt-2.5 border-t border-slate-200 dark:border-[#3c4660] flex items-center justify-between gap-2.5 flex-wrap">
-              <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="mt-2.5 pl-5 flex items-center justify-between gap-3 flex-wrap">
+              <div class="flex items-center gap-3 flex-wrap">
                 ${nextItems
                   .map(
                     (item) => `
-                  <span class="inline-flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-slate-100 dark:bg-[#252b3b] border border-slate-200 dark:border-[#434e6b] text-xs font-extrabold text-slate-900 dark:text-[#edf1f7] tabular-nums">
-                    ${renderLineBadge(item.lineId, item.color, item.textColor, stop.mode, 'compact')}
+                  <span class="inline-flex items-center gap-2 text-xs font-semibold text-neutral-950 dark:text-white font-mono-num">
+                    ${renderLineBadge(item.lineId, stop.mode, 'compact')}
                     <span>${escapeHtml(formatMinutes(item.minutes))}</span>
                   </span>
                 `
                   )
                   .join('')}
               </div>
-              <span class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-[#b4bfd4] shrink-0">
-                <span class="w-1.5 h-1.5 rounded-full ${statusDot}"></span>
-                ${statusLabel}
-              </span>
+              <span class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 shrink-0">${statusLabel}</span>
             </div>
           `;
         } else {
           previewHtml = `
-            <div class="mt-2 pt-2 border-t border-slate-200 dark:border-[#3c4660] flex items-center justify-between text-xs font-medium text-slate-600 dark:text-[#b4bfd4]">
+            <div class="mt-2.5 pl-5 flex items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
               <span>Sin salidas próximas ahora</span>
-              <span class="inline-flex items-center gap-1 text-[11px] font-bold">
-                <span class="w-1.5 h-1.5 rounded-full ${statusDot}"></span>
-                ${statusLabel}
-              </span>
+              <span class="text-[11px] font-medium shrink-0">${statusLabel}</span>
             </div>
           `;
         }
@@ -1090,26 +1302,28 @@ async function bootstrap() {
 
     const labelEditorHtml = isEditingLabel
       ? `
-        <div class="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-[#3c4660] flex flex-wrap items-center gap-1.5">
+        <div class="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800 flex flex-wrap items-center gap-1.5">
           ${PRESET_FAV_LABELS.map((preset) => {
             const active = normalizeText(labelText) === normalizeText(preset);
-            const icon = preset === 'Casa' ? '🏠' : preset === 'Trabajo' ? '💼' : '🎓';
             return `
               <button
                 type="button"
                 data-fav-preset-key="${escapeHtml(key)}"
                 data-fav-preset-val="${escapeHtml(preset)}"
-                class="fav-preset-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold border cursor-pointer active:scale-95 ${
+                class="fav-preset-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ui-transition ${
                   active
-                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#7ee0c6] dark:text-[#18202c] dark:border-[#7ee0c6]'
-                    : 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-[#252b3b] dark:text-[#d5dceb] dark:border-[#434e6b]'
+                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                    : 'bg-neutral-50 text-neutral-900 border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-200 dark:border-neutral-800 dark:hover:bg-[#1c1c1c]'
                 }"
-              >${icon} ${preset}</button>
+              >
+                ${svgIcon(favLabelIconName(preset), 'w-3.5 h-3.5')}
+                <span>${preset}</span>
+              </button>
             `;
           }).join('')}
           ${
             labelText
-              ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-[#f28b82] dark:border-red-900/50 cursor-pointer active:scale-95">Quitar</button>`
+              ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-neutral-50 text-neutral-700 border border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-300 dark:border-neutral-800 dark:hover:bg-[#1c1c1c] cursor-pointer active:scale-[0.98] ui-transition">Quitar</button>`
               : ''
           }
           <form data-fav-custom-form="${escapeHtml(key)}" class="fav-custom-form flex items-center gap-2 w-full mt-1.5">
@@ -1117,34 +1331,30 @@ async function bootstrap() {
               type="text"
               maxlength="24"
               value="${escapeHtml(labelText)}"
-              placeholder="Etiqueta personalizada (ej. Gimnasio)..."
-              class="fav-custom-input flex-1 min-h-[42px] px-3 rounded-xl text-sm font-semibold bg-slate-50 dark:bg-[#252b3b] text-slate-900 dark:text-[#edf1f7] border border-slate-300 dark:border-[#434e6b] focus:outline-none focus:border-slate-600 dark:focus:border-[#7ee0c6]"
+              placeholder="Etiqueta personalizada..."
+              class="fav-custom-input flex-1 min-h-[44px] px-3 rounded-xl text-sm font-medium bg-neutral-50 dark:bg-[#0f0f0f] text-neutral-950 dark:text-white border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-neutral-950 dark:focus:border-white"
             />
-            <button type="submit" class="min-h-[42px] px-3.5 rounded-xl bg-slate-900 dark:bg-[#7ee0c6] text-white dark:text-[#18202c] text-xs font-extrabold cursor-pointer active:scale-95">Guardar</button>
+            <button type="submit" class="min-h-[44px] px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] ui-transition">Guardar</button>
           </form>
         </div>
       `
       : '';
 
     return `
-      <div class="mb-2.5 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] p-3.5 shadow-2xs">
-        <div class="flex items-start justify-between gap-2">
+      <div class="py-3.5 px-4">
+        <div class="flex items-start justify-between gap-3">
           <button
             type="button"
             data-stop-key="${escapeHtml(key)}"
-            class="stop-row min-w-0 flex-1 text-left cursor-pointer active:opacity-80"
+            class="stop-row min-w-0 min-h-[44px] flex-1 text-left active:scale-[0.99] ui-transition cursor-pointer"
           >
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${dotColor}"></span>
-              ${
-                favBadge
-                  ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#384158] border border-slate-300/80 dark:border-[#4c5878] text-[11px] font-extrabold text-slate-800 dark:text-[#edf1f7] shrink-0">${favBadge.icon} ${escapeHtml(favBadge.text)}</span>`
-                  : ''
-              }
-              <span class="text-[15px] md:text-base font-bold text-slate-950 dark:text-[#edf1f7] truncate">${escapeHtml(stop.name)}</span>
+            <div class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotColor}"></span>
+              ${favInfo ? `<span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon(favInfo.iconName, 'w-3.5 h-3.5')}</span>` : ''}
+              <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(stop.name)}</span>
             </div>
-            <div class="mt-1 pl-5 text-[13px] font-medium text-slate-700 dark:text-[#b4bfd4] truncate tabular-nums">
-              ${escapeHtml(modeLabel(stop.mode))} · Cód. ${escapeHtml(stop.code)}${escapeHtml(munStr)}
+            <div class="mt-0.5 pl-5 text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">
+              ${escapeHtml(metaParts.join(' · '))}
             </div>
           </button>
           ${
@@ -1154,13 +1364,12 @@ async function bootstrap() {
               type="button"
               data-fav-edit-key="${escapeHtml(key)}"
               aria-label="Editar etiqueta de favorita"
-              title="Etiqueta (Casa, Trabajo, Uni)"
-              class="fav-edit-btn min-h-[36px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#384158] border border-slate-300 dark:border-[#4c5878] text-xs font-bold text-slate-700 dark:text-[#d5dceb] shrink-0 cursor-pointer active:scale-95"
+              class="fav-edit-btn min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 cursor-pointer active:scale-[0.98] ui-transition"
             >
-              ${favBadge ? 'Editar' : '+ Etiqueta'}
+              ${favInfo ? 'Editar' : '+ Etiqueta'}
             </button>
           `
-              : `<span class="text-lg font-bold text-amber-500 dark:text-[#fcd34d] shrink-0">★</span>`
+              : `<span class="min-h-[44px] inline-flex items-center text-neutral-950 dark:text-white shrink-0">${svgIcon('star-filled', 'w-4 h-4')}</span>`
           }
         </div>
         ${previewHtml}
@@ -1174,46 +1383,50 @@ async function bootstrap() {
       <button
         type="button"
         data-route-key="${escapeHtml(routeKey(route))}"
-        class="route-row w-full min-h-[64px] py-3 px-3.5 mb-2 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] flex items-center gap-3.5 text-left hover:border-slate-400 dark:hover:border-[#7ee0c6] active:scale-[0.99] ui-transition cursor-pointer shadow-2xs"
+        class="route-row w-full min-h-[62px] py-3 px-4 flex items-center gap-3.5 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
       >
-        ${renderLineBadge(route.id, route.color, route.textColor, route.mode)}
+        ${renderLineBadge(route.id, route.mode)}
         <div class="min-w-0 flex-1">
-          <div class="text-[15px] md:text-base font-bold text-slate-950 dark:text-[#edf1f7] truncate">${escapeHtml(route.name)}</div>
-          <div class="mt-0.5 text-[13px] font-medium text-slate-700 dark:text-[#b4bfd4]">${escapeHtml(modeLabel(route.mode))}</div>
+          <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(route.name)}</div>
+          <div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">${escapeHtml(modeLabel(route.mode))}</div>
         </div>
-        <span class="text-slate-500 dark:text-[#98a5c2] text-lg font-bold shrink-0">›</span>
+        <span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
       </button>
     `;
   };
 
   const renderArrivalRows = (items: StopArrivalsResult['arrivals'], mode: TransitMode, isTheoretical = false) =>
-    items
+    `<div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">${items
       .map((a) => {
         const urgent = !isTheoretical && a.minutes <= 2;
+        const subMeta: string[] = [];
+        if (a.timeText) subMeta.push(`${isTheoretical ? 'Hora Offline' : 'Hora'} ${a.timeText}`);
+        if (a.inRoute) subMeta.push('En ruta');
+
         return `
-      <div class="p-3.5 mb-2 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] flex items-center justify-between gap-3 shadow-2xs">
+      <div class="min-h-[62px] py-3 px-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3.5 min-w-0">
-          ${renderLineBadge(a.lineId, a.color, a.textColor, mode, 'large')}
+          ${renderLineBadge(a.lineId, mode, 'large')}
           <div class="min-w-0">
-            <div class="text-[15px] md:text-base font-bold text-slate-950 dark:text-[#edf1f7] truncate">${escapeHtml(a.destination)}</div>
+            <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(a.destination)}</div>
             ${
-              a.timeText
-                ? `<div class="text-[13px] font-medium text-slate-700 dark:text-[#b4bfd4] tabular-nums">${isTheoretical ? 'Hora Offline' : 'Hora'} ${escapeHtml(a.timeText)}${a.inRoute ? ' · En ruta' : ''}</div>`
+              subMeta.length > 0
+                ? `<div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 font-mono-num">${escapeHtml(subMeta.join(' · '))}</div>`
                 : ''
             }
           </div>
         </div>
         <div class="text-right shrink-0 pl-2">
-          <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl text-xl font-extrabold tabular-nums ${
+          <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl text-base font-bold font-mono-num ${
             urgent
-              ? 'bg-emerald-100 text-emerald-900 dark:bg-[#7ee0c6]/20 dark:text-[#7ee0c6]'
-              : 'text-slate-950 dark:text-[#edf1f7]'
+              ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-950'
+              : 'text-neutral-950 dark:text-white'
           }">${escapeHtml(formatMinutes(a.minutes))}</span>
         </div>
       </div>
     `;
       })
-      .join('');
+      .join('')}</div>`;
 
   const renderStopDetail = (stop: Stop) => {
     const isFav = state.favorites.has(stopKey(stop));
@@ -1227,10 +1440,10 @@ async function bootstrap() {
           : 'Consultando horarios Online...';
       arrivalsHtml = `
         <div class="space-y-2 py-2" aria-busy="true">
-          <p class="text-[13px] font-semibold text-slate-700 dark:text-[#b4bfd4]">${loadingHint}</p>
-          <div class="h-16 rounded-2xl bg-white/80 dark:bg-[#2f374b]/70 border border-slate-300 dark:border-[#434e6b] animate-pulse"></div>
-          <div class="h-16 rounded-2xl bg-white/80 dark:bg-[#2f374b]/70 border border-slate-300 dark:border-[#434e6b] animate-pulse"></div>
-          <div class="h-16 rounded-2xl bg-white/80 dark:bg-[#2f374b]/70 border border-slate-300 dark:border-[#434e6b] animate-pulse"></div>
+          <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400">${loadingHint}</p>
+          <div class="h-[62px] rounded-xl bg-neutral-100 dark:bg-[#1c1c1c] animate-pulse"></div>
+          <div class="h-[62px] rounded-xl bg-neutral-100 dark:bg-[#1c1c1c] animate-pulse"></div>
+          <div class="h-[62px] rounded-xl bg-neutral-100 dark:bg-[#1c1c1c] animate-pulse"></div>
         </div>
       `;
     } else if (state.arrivals) {
@@ -1248,18 +1461,19 @@ async function bootstrap() {
             ? 'No hay horarios Offline guardados todavía para esta parada.'
             : '';
         arrivalsHtml = `
-          <div class="flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-700 dark:text-[#b4bfd4] mb-2">
+          <div class="flex items-center justify-between gap-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-2">
             <span>${escapeHtml(sourceText)}</span>
-            <button id="btn-refresh-arrivals" type="button" class="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] font-bold text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer shrink-0">
-              ${state.arrivalsLoading ? 'Actualizando...' : 'Actualizar'}
+            <button id="btn-refresh-arrivals" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer shrink-0 inline-flex items-center gap-1.5">
+              ${svgIcon('refresh', 'w-3.5 h-3.5')}
+              <span>${state.arrivalsLoading ? 'Actualizando...' : 'Actualizar'}</span>
             </button>
           </div>
-          <div class="py-6 px-4 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-center space-y-1.5">
-            <p class="text-[15px] font-bold text-slate-900 dark:text-[#edf1f7]">${escapeHtml(error || 'No hay salidas próximas registradas ahora mismo')}</p>
-            ${emptyHint ? `<p class="text-xs font-medium text-slate-600 dark:text-[#b4bfd4]">${escapeHtml(emptyHint)}</p>` : ''}
+          <div class="py-6 px-4 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-center space-y-1.5">
+            <p class="text-sm font-semibold text-neutral-950 dark:text-white">${escapeHtml(error || 'No hay salidas próximas registradas ahora mismo')}</p>
+            ${emptyHint ? `<p class="text-xs text-neutral-500 dark:text-neutral-400">${escapeHtml(emptyHint)}</p>` : ''}
             ${
               vehicles.length > 0
-                ? `<p class="text-sm font-semibold text-emerald-800 dark:text-[#7ee0c6]">${vehicles.length} vehículos activos en el mapa para esta línea.</p>`
+                ? `<p class="text-xs font-semibold text-neutral-900 dark:text-white font-mono-num">${vehicles.length} vehículos activos en el mapa para esta línea.</p>`
                 : ''
             }
           </div>
@@ -1267,23 +1481,21 @@ async function bootstrap() {
       } else {
         const isGtfsFallback = source === 'gtfs';
         arrivalsHtml = `
-          <div class="flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-700 dark:text-[#b4bfd4] mb-2">
-            <span class="inline-flex items-center gap-1.5 ${isGtfsFallback ? 'text-amber-800 dark:text-[#fcd34d]' : ''}">
-              <span class="w-2 h-2 rounded-full ${isGtfsFallback ? 'bg-amber-600 dark:bg-[#fcd34d]' : 'bg-emerald-600 dark:bg-[#7ee0c6]'}"></span>
+          <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-2">
+            <span class="${isGtfsFallback ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-950 dark:text-white'}">
               ${escapeHtml(sourceText)}
             </span>
-            <button id="btn-refresh-arrivals" type="button" class="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] font-bold text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer shrink-0">
-              ${state.arrivalsLoading ? 'Actualizando...' : 'Actualizar'}
+            <button id="btn-refresh-arrivals" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer shrink-0 inline-flex items-center gap-1.5">
+              ${svgIcon('refresh', 'w-3.5 h-3.5')}
+              <span>${state.arrivalsLoading ? 'Actualizando...' : 'Actualizar'}</span>
             </button>
           </div>
           ${
             isGtfsFallback && error
-              ? `<p class="mb-2.5 px-3 py-2 rounded-xl bg-amber-100/90 dark:bg-[#fcd34d]/15 border border-amber-300 dark:border-[#fcd34d]/40 text-xs font-semibold text-amber-900 dark:text-[#fde68a]">${escapeHtml(error)}</p>`
+              ? `<p class="mb-2.5 text-xs font-medium text-neutral-500 dark:text-neutral-400">${escapeHtml(error)}</p>`
               : ''
           }
-          <div>
-            ${renderArrivalRows(arrivals, stop.mode, isGtfsFallback)}
-          </div>
+          ${renderArrivalRows(arrivals, stop.mode, isGtfsFallback)}
         `;
       }
     }
@@ -1301,11 +1513,11 @@ async function bootstrap() {
       .filter((r): r is Route => Boolean(r));
 
     return `
-      <div class="space-y-3.5">
+      <div class="space-y-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <button id="btn-back-detail" type="button" class="min-h-[44px] px-3 -ml-1 inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-sm font-bold text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
-            Volver
+          <button id="btn-back-detail" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
+            ${svgIcon('chevron-left', 'w-4 h-4')}
+            <span>Volver</span>
           </button>
           <div class="flex items-center gap-1.5">
             <a
@@ -1313,9 +1525,9 @@ async function bootstrap() {
               target="_blank"
               rel="noopener noreferrer"
               title="Enviar parada por WhatsApp"
-              class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold active:scale-95 ui-transition shadow-2xs"
+              class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold active:scale-[0.98] ui-transition"
             >
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.11.55 4.17 1.6 5.98L0 24l6.23-1.63a11.9 11.9 0 0 0 5.83 1.49h.01c6.59 0 11.95-5.36 11.95-11.95 0-3.19-1.24-6.19-3.5-8.43Zm-8.46 18.37h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.22-3.7.97.99-3.6-.24-.37a9.92 9.92 0 0 1-1.52-5.3c0-5.48 4.46-9.94 9.94-9.94 2.65 0 5.15 1.03 7.03 2.91a9.88 9.88 0 0 1 2.91 7.03c0 5.48-4.46 9.94-9.99 9.9Zm5.45-7.44c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.05 1.03-1.05 2.5s1.08 2.9 1.23 3.1c.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>
+              ${svgIcon('message', 'w-4 h-4')}
               <span>WhatsApp</span>
             </a>
             <button
@@ -1326,19 +1538,23 @@ async function bootstrap() {
               data-share-url="${escapeHtml(shareUrl)}"
               title="Copiar o compartir enlace"
               aria-label="Compartir enlace de la parada"
-              class="min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer"
+              class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>
+              ${svgIcon('share', 'w-4 h-4')}
             </button>
-            <button id="btn-toggle-fav" type="button" class="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-sm font-bold text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer">
-              ${isFav ? '★ Guardada' : '☆ Guardar'}
+            <button id="btn-toggle-fav" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
+              ${isFav ? svgIcon('star-filled', 'w-4 h-4') : svgIcon('star', 'w-4 h-4')}
+              <span>${isFav ? 'Guardada' : 'Guardar'}</span>
             </button>
           </div>
         </div>
 
         <div>
-          <h2 class="text-xl font-extrabold text-slate-950 dark:text-[#edf1f7] leading-snug">${escapeHtml(stop.name)}</h2>
-          <p class="mt-0.5 text-[13px] font-semibold text-slate-700 dark:text-[#b4bfd4] tabular-nums">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${modeAccentColor(stop.mode)}"></span>
+            <h2 class="text-lg font-bold text-neutral-950 dark:text-white leading-snug">${escapeHtml(stop.name)}</h2>
+          </div>
+          <p class="mt-1 pl-5.5 text-xs font-mono-num text-neutral-500 dark:text-neutral-400">
             ${escapeHtml(modeLabel(stop.mode))} · Parada ${escapeHtml(stop.code)}${escapeHtml(mun)}
           </p>
           ${
@@ -1349,38 +1565,40 @@ async function bootstrap() {
                     !PRESET_FAV_LABELS.some((p) => normalizeText(p) === normalizeText(currentFavLabel));
                   const isEditingThis = state.editingFavLabelKey === key;
                   return `
-            <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-[#98a5c2] mr-1">Etiqueta:</span>
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
               ${PRESET_FAV_LABELS.map((preset) => {
                 const active = normalizeText(currentFavLabel) === normalizeText(preset);
-                const icon = preset === 'Casa' ? '🏠' : preset === 'Trabajo' ? '💼' : '🎓';
                 return `
                   <button
                     type="button"
                     data-fav-preset-key="${escapeHtml(key)}"
                     data-fav-preset-val="${escapeHtml(preset)}"
-                    class="fav-preset-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold border cursor-pointer active:scale-95 ${
+                    class="fav-preset-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ui-transition ${
                       active
-                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#7ee0c6] dark:text-[#18202c] dark:border-[#7ee0c6]'
-                        : 'bg-white text-slate-800 border-slate-300 dark:bg-[#2f374b] dark:text-[#d5dceb] dark:border-[#434e6b]'
+                        ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                        : 'bg-neutral-50 text-neutral-900 border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-200 dark:border-neutral-800 dark:hover:bg-[#1c1c1c]'
                     }"
-                  >${icon} ${preset}</button>
+                  >
+                    ${svgIcon(favLabelIconName(preset), 'w-3.5 h-3.5')}
+                    <span>${preset}</span>
+                  </button>
                 `;
               }).join('')}
               <button
                 type="button"
                 data-fav-edit-key="${escapeHtml(key)}"
-                class="fav-edit-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold border cursor-pointer active:scale-95 ${
+                class="fav-edit-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ui-transition ${
                   isCustomActive || isEditingThis
-                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#7ee0c6] dark:text-[#18202c] dark:border-[#7ee0c6]'
-                    : 'bg-white text-slate-800 border-slate-300 dark:bg-[#2f374b] dark:text-[#d5dceb] dark:border-[#434e6b]'
+                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                    : 'bg-neutral-50 text-neutral-900 border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-200 dark:border-neutral-800 dark:hover:bg-[#1c1c1c]'
                 }"
               >
-                ${isCustomActive ? `🏷️ ${escapeHtml(currentFavLabel)}` : '✏️ Otra'}
+                ${svgIcon(isCustomActive ? 'tag' : 'edit', 'w-3.5 h-3.5')}
+                <span>${isCustomActive ? escapeHtml(currentFavLabel) : 'Otra'}</span>
               </button>
               ${
                 currentFavLabel
-                  ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-[#f28b82] dark:border-red-900/50 cursor-pointer active:scale-95">Quitar</button>`
+                  ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-neutral-50 text-neutral-700 border border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-300 dark:border-neutral-800 dark:hover:bg-[#1c1c1c] cursor-pointer active:scale-[0.98] ui-transition">Quitar</button>`
                   : ''
               }
               ${
@@ -1392,9 +1610,9 @@ async function bootstrap() {
                     maxlength="24"
                     value="${escapeHtml(currentFavLabel)}"
                     placeholder="Escribe una etiqueta personalizada..."
-                    class="fav-custom-input flex-1 min-h-[42px] px-3 rounded-xl text-sm font-semibold bg-white dark:bg-[#2f374b] text-slate-900 dark:text-[#edf1f7] border border-slate-300 dark:border-[#434e6b] focus:outline-none focus:border-slate-600 dark:focus:border-[#7ee0c6]"
+                    class="fav-custom-input flex-1 min-h-[44px] px-3 rounded-xl text-sm font-medium bg-neutral-50 dark:bg-[#0f0f0f] text-neutral-950 dark:text-white border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-neutral-950 dark:focus:border-white"
                   />
-                  <button type="submit" class="min-h-[42px] px-3.5 rounded-xl bg-slate-900 dark:bg-[#7ee0c6] text-white dark:text-[#18202c] text-xs font-extrabold cursor-pointer active:scale-95">Guardar</button>
+                  <button type="submit" class="min-h-[44px] px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] ui-transition">Guardar</button>
                 </form>
               `
                   : ''
@@ -1406,26 +1624,17 @@ async function bootstrap() {
           }
         </div>
 
-        <div class="pt-2 border-t border-slate-300 dark:border-[#3c4660]">
+        <div class="pt-3 border-t border-neutral-200 dark:border-neutral-800">
           ${arrivalsHtml}
         </div>
 
         ${
           passingRoutes.length > 0
             ? `
-          <div class="pt-3 border-t border-slate-300 dark:border-[#3c4660]">
-            <h3 class="text-[13px] font-bold text-slate-700 dark:text-[#b4bfd4] mb-2.5">Líneas en esta parada</h3>
-            <div class="flex flex-wrap gap-2.5">
-              ${passingRoutes
-                .map(
-                  (r) => `
-                <button type="button" data-route-key="${escapeHtml(routeKey(r))}" class="route-row min-h-[46px] inline-flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] active:scale-95 cursor-pointer">
-                  ${renderLineBadge(r.id, r.color, r.textColor, r.mode)}
-                  <span class="text-sm font-semibold text-slate-900 dark:text-[#edf1f7] max-w-[200px] truncate">${escapeHtml(r.name)}</span>
-                </button>
-              `
-                )
-                .join('')}
+          <div class="pt-3 border-t border-neutral-200 dark:border-neutral-800">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">Líneas en esta parada</h3>
+            <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-t border-neutral-200 dark:border-neutral-800">
+              ${passingRoutes.map((r) => renderRouteRow(r)).join('')}
             </div>
           </div>
         `
@@ -1450,14 +1659,14 @@ async function bootstrap() {
       `Mira el recorrido y paradas de la línea ${route.id} (${route.name}) en ${APP_NAME}:`,
       shareUrl
     );
-    const accent = modeAccentColor(route.mode, state.darkTheme);
+    const accent = modeAccentColor(route.mode);
 
     return `
-      <div class="space-y-3.5">
+      <div class="space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <button id="btn-back-detail" type="button" class="min-h-[44px] px-3 -ml-1 inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-sm font-bold text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
-            Todas las líneas
+          <button id="btn-back-detail" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
+            ${svgIcon('chevron-left', 'w-4 h-4')}
+            <span>Todas las líneas</span>
           </button>
           <div class="flex items-center gap-1.5">
             <a
@@ -1465,9 +1674,9 @@ async function bootstrap() {
               target="_blank"
               rel="noopener noreferrer"
               title="Enviar línea por WhatsApp"
-              class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold active:scale-95 ui-transition shadow-2xs"
+              class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold active:scale-[0.98] ui-transition"
             >
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.11.55 4.17 1.6 5.98L0 24l6.23-1.63a11.9 11.9 0 0 0 5.83 1.49h.01c6.59 0 11.95-5.36 11.95-11.95 0-3.19-1.24-6.19-3.5-8.43Zm-8.46 18.37h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.22-3.7.97.99-3.6-.24-.37a9.92 9.92 0 0 1-1.52-5.3c0-5.48 4.46-9.94 9.94-9.94 2.65 0 5.15 1.03 7.03 2.91a9.88 9.88 0 0 1 2.91 7.03c0 5.48-4.46 9.94-9.99 9.9Zm5.45-7.44c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.05 1.03-1.05 2.5s1.08 2.9 1.23 3.1c.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>
+              ${svgIcon('message', 'w-4 h-4')}
               <span>WhatsApp</span>
             </a>
             <button
@@ -1478,18 +1687,18 @@ async function bootstrap() {
               data-share-url="${escapeHtml(shareUrl)}"
               title="Copiar o compartir enlace"
               aria-label="Compartir enlace de la línea"
-              class="min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer"
+              class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>
+              ${svgIcon('share', 'w-4 h-4')}
             </button>
           </div>
         </div>
 
-        <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b]">
-          ${renderLineBadge(route.id, route.color, route.textColor, route.mode, 'large')}
+        <div class="flex items-center gap-3.5 py-2">
+          ${renderLineBadge(route.id, route.mode, 'large')}
           <div class="min-w-0">
-            <h2 class="text-lg font-extrabold text-slate-950 dark:text-[#edf1f7] leading-snug">${escapeHtml(route.name)}</h2>
-            <p class="text-[13px] font-semibold text-slate-700 dark:text-[#b4bfd4]">
+            <h2 class="text-base font-bold text-neutral-950 dark:text-white leading-snug">${escapeHtml(route.name)}</h2>
+            <p class="mt-0.5 text-xs font-mono-num text-neutral-500 dark:text-neutral-400">
               ${escapeHtml(modeLabel(route.mode))} · ${totalUniqueStops} paradas${
                 state.lineVehicles.length > 0 ? ` · ${state.lineVehicles.length} buses en ruta` : ''
               }
@@ -1500,17 +1709,17 @@ async function bootstrap() {
         ${
           directions.length > 1
             ? `
-          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b]">
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-neutral-100 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800">
             ${directions
               .map(
                 (dir, idx) => `
               <button
                 type="button"
                 data-route-dir="${idx}"
-                class="route-dir-btn min-h-[42px] px-3 py-1.5 rounded-xl text-sm font-extrabold cursor-pointer active:scale-95 ui-transition ${
+                class="route-dir-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold cursor-pointer active:scale-[0.98] ui-transition font-mono-num ${
                   idx === activeDirIdx
-                    ? 'bg-slate-900 text-white dark:bg-[#7ee0c6] dark:text-[#18202c]'
-                    : 'text-slate-700 dark:text-[#d5dceb] hover:bg-slate-100 dark:hover:bg-[#384158]'
+                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-950'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white'
                 }"
               >
                 ${escapeHtml(dir.label)} (${dir.stops.length})
@@ -1525,44 +1734,39 @@ async function bootstrap() {
 
         ${
           currentDir?.subtitle
-            ? `<p class="px-1 text-xs font-bold text-slate-700 dark:text-[#b4bfd4] truncate">${escapeHtml(currentDir.subtitle)}</p>`
+            ? `<p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${escapeHtml(currentDir.subtitle)}</p>`
             : ''
         }
 
-        <div class="pt-1">
+        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-t border-neutral-200 dark:border-neutral-800">
           ${
             orderedStops.length > 0
               ? orderedStops
                   .map((s, idx) => {
-                    const isFirst = idx === 0;
-                    const isLast = idx === orderedStops.length - 1;
+                    const isEndpoint = idx === 0 || idx === orderedStops.length - 1;
                     const munStr = s.municipality ? ` · ${s.municipality}` : '';
                     return `
                       <button
                         type="button"
                         data-stop-key="${escapeHtml(stopKey(s))}"
-                        class="stop-row w-full flex items-stretch gap-3 text-left group cursor-pointer"
+                        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
                       >
-                        <div class="w-7 flex flex-col items-center shrink-0">
-                          <div class="w-0.5 flex-1 ${isFirst ? 'bg-transparent' : 'bg-slate-300 dark:bg-[#4c5878]'}"></div>
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
                           <span
-                            class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold tabular-nums shrink-0 shadow-2xs"
-                            style="background-color:${isFirst || isLast ? accent : '#ffffff'};color:${isFirst || isLast ? '#ffffff' : '#0f172a'};border:2px solid ${accent}"
+                            class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold font-mono-num shrink-0"
+                            style="background-color:${isEndpoint ? accent : 'transparent'};color:${isEndpoint ? (route.mode === 'metro' ? '#0a0a0a' : '#ffffff') : 'inherit'};border:2px solid ${accent}"
                           >${idx + 1}</span>
-                          <div class="w-0.5 flex-1 ${isLast ? 'bg-transparent' : 'bg-slate-300 dark:bg-[#4c5878]'}"></div>
-                        </div>
-                        <div class="flex-1 min-w-0 my-1 py-2.5 px-3 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] group-hover:border-slate-400 dark:group-hover:border-[#7ee0c6] group-active:scale-[0.99] ui-transition flex items-center justify-between gap-2">
-                          <div class="min-w-0">
-                            <div class="text-[14.5px] font-bold text-slate-950 dark:text-[#edf1f7] truncate">${escapeHtml(s.name)}</div>
-                            <div class="text-xs font-medium text-slate-600 dark:text-[#b4bfd4] truncate tabular-nums">Cód. ${escapeHtml(s.code)}${escapeHtml(munStr)}</div>
+                          <div class="min-w-0 flex-1">
+                            <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(s.name)}</div>
+                            <div class="text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">Cód. ${escapeHtml(s.code)}${escapeHtml(munStr)}</div>
                           </div>
-                          <span class="text-slate-500 dark:text-[#98a5c2] text-lg font-bold shrink-0">›</span>
                         </div>
+                        <span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
                       </button>
                     `;
                   })
                   .join('')
-              : `<p class="py-4 text-sm font-medium text-slate-700 dark:text-[#b4bfd4]">Consulta las paradas directamente sobre el trazado en el mapa.</p>`
+              : `<p class="py-4 px-4 text-xs font-medium text-neutral-500 dark:text-neutral-400">Consulta las paradas directamente sobre el trazado en el mapa.</p>`
           }
         </div>
       </div>
@@ -1607,15 +1811,15 @@ async function bootstrap() {
 
       let html = '';
       if (matchedRoutes.length > 0) {
-        html += `<h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4] mb-2">Líneas (${matchedRoutes.length})</h3>`;
-        html += `<div class="mb-4">${matchedRoutes.map(renderRouteRow).join('')}</div>`;
+        html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">Líneas · ${matchedRoutes.length}</h3>`;
+        html += `<div class="-mx-4 mb-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">${matchedRoutes.map(renderRouteRow).join('')}</div>`;
       }
       if (matchedStops.length > 0) {
-        html += `<h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4] mb-2">Paradas (${matchedStops.length})</h3>`;
-        html += `<div>${matchedStops.map((s) => renderStopRow(s)).join('')}</div>`;
+        html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">Paradas · ${matchedStops.length}</h3>`;
+        html += `<div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">${matchedStops.map((s) => renderStopRow(s)).join('')}</div>`;
       }
       if (!html) {
-        html = `<div class="py-10 text-center text-sm font-semibold text-slate-700 dark:text-[#b4bfd4]">No se encontraron líneas ni paradas en Granada para "${escapeHtml(state.query)}".</div>`;
+        html = `<div class="py-10 text-center text-sm text-neutral-500 dark:text-neutral-400">No se encontraron líneas ni paradas en Granada para "${escapeHtml(state.query)}".</div>`;
       }
       panelBody.innerHTML = html;
       wireDynamicHandlers();
@@ -1627,23 +1831,26 @@ async function bootstrap() {
 
       if (favStops.length === 0) {
         panelBody.innerHTML = `
-          <div class="py-12 px-4 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-center space-y-2">
-            <p class="text-base font-bold text-slate-900 dark:text-[#edf1f7]">Aún no tienes paradas guardadas</p>
-            <p class="text-sm text-slate-700 dark:text-[#b4bfd4] max-w-xs mx-auto">Toca cualquier parada en el mapa o en el buscador y pulsa "Guardar" para ver sus próximas salidas sin tener que abrirlas.</p>
+          <div class="py-10 px-4 rounded-2xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-center space-y-2">
+            <p class="text-sm font-bold text-neutral-950 dark:text-white">Aún no tienes paradas guardadas</p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400 max-w-xs mx-auto leading-relaxed">Toca cualquier parada en el mapa o en el buscador y pulsa "Guardar" para ver sus próximas salidas sin abrirlas.</p>
           </div>
         `;
       } else {
         const keyLimit = Math.min(3, favStops.length);
         panelBody.innerHTML = `
-          <div class="mb-2.5 flex items-center justify-between gap-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4]">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-mono-num">
               Próximas salidas · ${keyLimit} ${keyLimit === 1 ? 'parada clave' : 'paradas clave'}
             </span>
-            <button id="btn-refresh-favs" type="button" class="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] text-xs font-bold text-slate-900 dark:text-[#edf1f7] active:scale-95 cursor-pointer">
-              Actualizar
+            <button id="btn-refresh-favs" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer inline-flex items-center gap-1.5">
+              ${svgIcon('refresh', 'w-3.5 h-3.5')}
+              <span>Actualizar</span>
             </button>
           </div>
-          <div>${favStops.map((s, idx) => renderFavoriteStopCard(s, idx < 3, true)).join('')}</div>
+          <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+            ${favStops.map((s, idx) => renderFavoriteStopRow(s, idx < 3, true)).join('')}
+          </div>
         `;
         wireDynamicHandlers();
       }
@@ -1653,8 +1860,10 @@ async function bootstrap() {
     if (state.tab === 'lineas') {
       const filteredRoutes = state.routes.filter((r) => matchesMode(r.mode));
       panelBody.innerHTML = `
-        <div class="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4] tabular-nums">${filteredRoutes.length} líneas en Granada</div>
-        <div>${filteredRoutes.map(renderRouteRow).join('')}</div>
+        <div class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-mono-num">${filteredRoutes.length} líneas en Granada</div>
+        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+          ${filteredRoutes.map(renderRouteRow).join('')}
+        </div>
       `;
       wireDynamicHandlers();
       return;
@@ -1662,17 +1871,17 @@ async function bootstrap() {
 
     let html = '';
 
-    // Acceso rápido a favoritas en 1 toque con próximas salidas en las 3 paradas clave
     const quickFavs = getKeyFavoriteStops(3);
-
     if (quickFavs.length > 0) {
       html += `
-        <div class="mb-3.5">
-          <div class="mb-2 flex items-center justify-between gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4]">Acceso rápido · Favoritas</h3>
-            <button id="btn-refresh-favs" type="button" class="text-xs font-bold text-emerald-800 dark:text-[#7ee0c6] cursor-pointer">Actualizar</button>
+        <div class="mb-4">
+          <div class="mb-1 flex items-center justify-between gap-2">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Acceso rápido · Favoritas</h3>
+            <button id="btn-refresh-favs" type="button" class="min-h-[44px] px-2 text-xs font-semibold text-neutral-950 dark:text-white hover:opacity-75 active:scale-[0.98] ui-transition cursor-pointer">Actualizar</button>
           </div>
-          <div>${quickFavs.map((s) => renderFavoriteStopCard(s, true, false)).join('')}</div>
+          <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+            ${quickFavs.map((s) => renderFavoriteStopRow(s, true, false)).join('')}
+          </div>
         </div>
       `;
     }
@@ -1689,9 +1898,11 @@ async function bootstrap() {
 
       html += `
         <div class="mb-2 flex items-center justify-between">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4]">Paradas cercanas a ti</h3>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Paradas cercanas a ti</h3>
         </div>
-        <div>${nearby.map((n) => renderStopRow(n.stop, n.dist)).join('')}</div>
+        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+          ${nearby.map((n) => renderStopRow(n.stop, n.dist)).join('')}
+        </div>
       `;
     } else {
       const metroStops = state.stops.filter((s) => s.mode === 'metro' && matchesMode('metro'));
@@ -1703,34 +1914,165 @@ async function bootstrap() {
         .slice(0, 10);
 
       html += `
-        <div class="mb-4 p-3.5 rounded-2xl bg-white dark:bg-[#2f374b] border border-slate-300 dark:border-[#434e6b] flex items-center justify-between gap-3 shadow-2xs">
+        <div class="mb-4 p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-sm font-bold text-slate-950 dark:text-[#edf1f7]">Paradas cerca de ti</div>
-            <div class="text-xs font-medium text-slate-700 dark:text-[#b4bfd4]">Tiempos y distancia caminando</div>
+            <div class="text-sm font-semibold text-neutral-950 dark:text-white">Paradas cerca de ti</div>
+            <div class="text-xs text-neutral-500 dark:text-neutral-400">Tiempos y distancia caminando</div>
           </div>
-          <button id="btn-locate-inline" type="button" class="min-h-[46px] px-4 rounded-xl bg-slate-900 dark:bg-[#7ee0c6] text-white dark:text-[#18202c] text-sm font-bold whitespace-nowrap shrink-0 active:scale-95 cursor-pointer">
+          <button id="btn-locate-inline" type="button" class="min-h-[44px] px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition cursor-pointer">
             ${state.locating ? 'Buscando...' : 'Ubicar'}
           </button>
         </div>
         ${
           state.locationError
-            ? `<p class="mb-3 text-xs font-semibold text-amber-800 dark:text-[#fcd34d]">${escapeHtml(state.locationError)}</p>`
+            ? `<p class="mb-3 text-xs font-medium text-neutral-700 dark:text-neutral-300">${escapeHtml(state.locationError)}</p>`
             : ''
         }
       `;
 
       const list = [...metroStops.slice(0, 8), ...featuredUrban, ...featuredCtagr].slice(0, 25);
       html += `
-        <div class="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-[#b4bfd4] tabular-nums">
+        <div class="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-mono-num">
           <span>Red de Granada</span>
           <span>${state.stops.filter((s) => matchesMode(s.mode)).length} paradas</span>
         </div>
-        <div>${list.map((s) => renderStopRow(s)).join('')}</div>
+        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+          ${list.map((s) => renderStopRow(s)).join('')}
+        </div>
       `;
     }
 
     panelBody.innerHTML = html;
     wireDynamicHandlers();
+  };
+
+  const renderQuickModal = () => {
+    const q = normalizeText(state.modalQuery);
+    const matchingRoutes = state.routes
+      .filter(
+        (r) =>
+          matchesMode(r.mode) &&
+          (q.length === 0 || normalizeText(r.id).includes(q) || normalizeText(r.name).includes(q))
+      )
+      .slice(0, q.length === 0 ? 8 : 14);
+
+    const baseStops =
+      q.length === 0
+        ? [
+            ...getOrderedFavoriteStops(true),
+            ...state.stops.filter((s) => matchesMode(s.mode)).slice(0, 12),
+          ]
+        : state.stops.filter(
+            (s) =>
+              matchesMode(s.mode) &&
+              (normalizeText(s.name).includes(q) ||
+                normalizeText(s.code).includes(q) ||
+                (s.municipality && normalizeText(s.municipality).includes(q)))
+          );
+
+    const uniqueStops: Stop[] = [];
+    const seenStops = new Set<string>();
+    for (const s of baseStops) {
+      const k = stopKey(s);
+      if (seenStops.has(k)) continue;
+      seenStops.add(k);
+      uniqueStops.push(s);
+      if (uniqueStops.length >= (q.length === 0 ? 12 : 24)) break;
+    }
+
+    let html = '';
+
+    if (uniqueStops.length > 0) {
+      html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">${q.length === 0 ? 'Paradas destacadas' : `Paradas · ${uniqueStops.length}`}</h3>`;
+      html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-5">`;
+      html += uniqueStops
+        .map((s) => {
+          const k = stopKey(s);
+          const metaParts: string[] = [modeLabel(s.mode), `Cód. ${s.code}`];
+          if (s.municipality) metaParts.push(s.municipality);
+          return `
+            <button
+              type="button"
+              data-modal-stop="${escapeHtml(k)}"
+              class="modal-stop-card min-h-[62px] p-3 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 text-left flex items-center justify-between gap-2.5 active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${modeAccentColor(s.mode)}"></span>
+                  <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(s.name)}</span>
+                </div>
+                <div class="mt-0.5 pl-4.5 text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">${escapeHtml(metaParts.join(' · '))}</div>
+              </div>
+              <span class="text-neutral-400 dark:text-neutral-500 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+            </button>
+          `;
+        })
+        .join('');
+      html += `</div>`;
+    }
+
+    if (matchingRoutes.length > 0) {
+      html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">${q.length === 0 ? 'Líneas principales' : `Líneas · ${matchingRoutes.length}`}</h3>`;
+      html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">`;
+      html += matchingRoutes
+        .map(
+          (r) => `
+          <button
+            type="button"
+            data-modal-route="${escapeHtml(routeKey(r))}"
+            class="modal-route-card min-h-[62px] p-3 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 text-left flex items-center gap-3 active:scale-[0.98] ui-transition cursor-pointer"
+          >
+            ${renderLineBadge(r.id, r.mode)}
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(r.name)}</div>
+              <div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">${escapeHtml(modeLabel(r.mode))}</div>
+            </div>
+          </button>
+        `
+        )
+        .join('');
+      html += `</div>`;
+    }
+
+    if (!html) {
+      html = `<div class="py-12 text-center text-sm text-neutral-500 dark:text-neutral-400">Sin resultados para "${escapeHtml(state.modalQuery)}".</div>`;
+    }
+
+    quickModalBody.innerHTML = html;
+
+    quickModalBody.querySelectorAll<HTMLButtonElement>('.modal-stop-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.modalStop;
+        if (!k) return;
+        const stop = state.stopsByKey.get(k);
+        closeQuickModal();
+        if (stop) void selectStop(stop);
+      });
+    });
+
+    quickModalBody.querySelectorAll<HTMLButtonElement>('.modal-route-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.modalRoute;
+        if (!k) return;
+        const route = state.routesByKey.get(k);
+        closeQuickModal();
+        if (route) void selectRoute(route);
+      });
+    });
+  };
+
+  const openQuickModal = () => {
+    state.modalOpen = true;
+    state.modalQuery = '';
+    quickModalSearch.value = '';
+    quickModal.classList.remove('hidden');
+    renderQuickModal();
+    window.setTimeout(() => quickModalSearch.focus(), 40);
+  };
+
+  const closeQuickModal = () => {
+    state.modalOpen = false;
+    quickModal.classList.add('hidden');
   };
 
   const wireDynamicHandlers = () => {
@@ -1739,7 +2081,7 @@ async function bootstrap() {
         const key = el.dataset.stopKey;
         if (!key) return;
         const stop = state.stopsByKey.get(key);
-        if (stop) selectStop(stop);
+        if (stop) void selectStop(stop);
       });
     });
 
@@ -1748,7 +2090,7 @@ async function bootstrap() {
         const key = el.dataset.routeKey;
         if (!key) return;
         const route = state.routesByKey.get(key);
-        if (route) selectRoute(route);
+        if (route) void selectRoute(route);
       });
     });
 
@@ -1913,6 +2255,18 @@ async function bootstrap() {
     );
   };
 
+  document.getElementById('btn-open-quick-modal')?.addEventListener('click', openQuickModal);
+  document.getElementById('quick-modal-close')?.addEventListener('click', closeQuickModal);
+  quickModalSearch.addEventListener('input', () => {
+    state.modalQuery = quickModalSearch.value;
+    renderQuickModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.modalOpen) {
+      closeQuickModal();
+    }
+  });
+
   document.getElementById('brand-reset')?.addEventListener('click', (e) => {
     e.preventDefault();
     state.tab = 'explorar';
@@ -1964,6 +2318,7 @@ async function bootstrap() {
           : new Set<TransitMode>([nextMode]);
       map.setVisibleModes(visible);
       renderPanel();
+      if (state.modalOpen) renderQuickModal();
       if (!state.selectedStop && !state.selectedRoute && (state.tab === 'favoritos' || state.tab === 'explorar')) {
         void loadFavoritePreviews(false);
       }
@@ -2089,11 +2444,11 @@ async function bootstrap() {
     }
   } catch {
     panelBody.innerHTML = `
-      <div class="py-10 text-center text-sm font-semibold text-red-700 dark:text-[#f28b82]">
+      <div class="py-10 text-center text-sm font-semibold text-neutral-950 dark:text-white">
         No se pudo cargar la red de transporte. Recarga la página.
       </div>
     `;
   }
 }
 
-bootstrap();
+void bootstrap();

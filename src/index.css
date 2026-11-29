@@ -14,7 +14,7 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    font-family: "Avenir Next", "SF Pro Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior: none;
@@ -27,28 +27,47 @@
 }
 
 .font-mono-num {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-/* Barra de desplazamiento discreta */
-.thin-scroll {
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Scroll interno fluido y discreto */
+.native-scroll {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(115, 115, 115, 0.35) transparent;
 }
-.thin-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.native-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
 }
-.thin-scroll::-webkit-scrollbar-track {
+.native-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
-.thin-scroll::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
-  border-radius: 3px;
+.native-scroll::-webkit-scrollbar-thumb {
+  background: rgba(115, 115, 115, 0.35);
+  border-radius: 9999px;
 }
-.thin-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+.native-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(115, 115, 115, 0.55);
+}
+
+@media (pointer: coarse) {
+  .native-scroll {
+    scrollbar-width: none;
+  }
+  .native-scroll::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .no-scrollbar {
@@ -59,7 +78,7 @@
   display: none;
 }
 
-/* Transiciones dentro de presupuesto <= 200ms */
+/* Transiciones <= 200ms */
 .ui-transition {
   transition-property: transform, opacity, background-color, border-color, color;
   transition-duration: 180ms;

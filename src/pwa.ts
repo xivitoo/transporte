@@ -35,10 +35,12 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
   const updateVisibility = () => {
     if (deferredPrompt) {
       installBtn.classList.remove('hidden');
-      installBtn.textContent = 'Instalar app';
+      installBtn.title = 'Instalar app';
+      installBtn.setAttribute('aria-label', 'Instalar app');
     } else if (isIOS) {
       installBtn.classList.remove('hidden');
-      installBtn.textContent = 'Instalar en iOS';
+      installBtn.title = 'Instalar en iOS';
+      installBtn.setAttribute('aria-label', 'Instalar en iOS');
     } else {
       installBtn.classList.add('hidden');
     }
