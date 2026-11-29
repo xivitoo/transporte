@@ -313,7 +313,7 @@ function buildAppShell(): string {
                   type="button"
                   title="Instalar aplicación"
                   aria-label="Instalar aplicación"
-                  class="hidden h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                  class="hidden h-11 w-11 rounded-xl items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
                 >
                   ${svgIcon('download', 'w-5 h-5')}
                 </button>
@@ -372,13 +372,12 @@ function buildAppShell(): string {
               </div>
             </div>
 
-            <!-- Aviso Offline monocromo -->
-            <div
-              id="offline-banner"
-              class="hidden pointer-events-auto self-start inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-md text-xs font-semibold"
-            >
-              ${svgIcon('wifi-off', 'w-3.5 h-3.5')}
-              <span>Offline · Red y horarios guardados</span>
+            <!-- Aviso Offline monocromo (solo visible sin conexión o si falla la API) -->
+            <div id="offline-banner" class="hidden pointer-events-auto self-start">
+              <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-md text-xs font-semibold">
+                ${svgIcon('wifi-off', 'w-3.5 h-3.5')}
+                <span id="offline-banner-text">Offline · Sin conexión</span>
+              </div>
             </div>
           </div>
         </div>
@@ -498,7 +497,7 @@ function buildAppShell(): string {
               id="search-clear"
               type="button"
               aria-label="Limpiar búsqueda"
-              class="hidden absolute right-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white rounded-xl cursor-pointer active:scale-[0.98] ui-transition"
+              class="hidden absolute right-1 min-w-[44px] min-h-[44px] items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white rounded-xl cursor-pointer active:scale-[0.98] ui-transition"
             >
               ${svgIcon('close', 'w-4 h-4')}
             </button>
@@ -576,7 +575,7 @@ function buildAppShell(): string {
       <!-- Modal Selector a Pantalla Completa -->
       <div
         id="quick-modal"
-        class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md flex flex-col pt-safe pb-safe"
+        class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md pt-safe pb-safe"
         role="dialog"
         aria-modal="true"
         aria-label="Selector rápido de paradas y líneas"
@@ -615,31 +614,33 @@ function buildAppShell(): string {
       </div>
 
       <!-- Modal de instalación iOS Safari -->
-      <div id="ios-install-modal" class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md flex items-center justify-center p-4 pt-safe pb-safe">
-        <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl">
-          <div class="flex items-center justify-between mb-4">
-            <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale" />
+      <div id="ios-install-modal" class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md pt-safe pb-safe">
+        <div class="min-h-full flex items-center justify-center p-4">
+          <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale" />
+              <button
+                id="ios-install-x"
+                type="button"
+                aria-label="Cerrar"
+                class="h-11 w-11 rounded-xl flex items-center justify-center bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white active:scale-[0.98] ui-transition cursor-pointer"
+              >
+                ${svgIcon('close', 'w-5 h-5')}
+              </button>
+            </div>
+            <h3 class="text-base font-bold text-neutral-950 dark:text-white">Instalar en iPhone o iPad</h3>
+            <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
+              1. Pulsa el botón <strong class="text-neutral-950 dark:text-white">Compartir</strong> en la barra inferior de Safari.<br />
+              2. Desliza y elige <strong class="text-neutral-950 dark:text-white">Añadir a pantalla de inicio</strong>.
+            </p>
             <button
-              id="ios-install-x"
+              id="ios-install-close"
               type="button"
-              aria-label="Cerrar"
-              class="h-11 w-11 rounded-xl flex items-center justify-center bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white active:scale-[0.98] ui-transition cursor-pointer"
+              class="mt-5 w-full min-h-[44px] rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-sm font-semibold active:scale-[0.98] ui-transition cursor-pointer"
             >
-              ${svgIcon('close', 'w-5 h-5')}
+              Entendido
             </button>
           </div>
-          <h3 class="text-base font-bold text-neutral-950 dark:text-white">Instalar en iPhone o iPad</h3>
-          <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-            1. Pulsa el botón <strong class="text-neutral-950 dark:text-white">Compartir</strong> en la barra inferior de Safari.<br />
-            2. Desliza y elige <strong class="text-neutral-950 dark:text-white">Añadir a pantalla de inicio</strong>.
-          </p>
-          <button
-            id="ios-install-close"
-            type="button"
-            class="mt-5 w-full min-h-[44px] rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-sm font-semibold active:scale-[0.98] ui-transition cursor-pointer"
-          >
-            Entendido
-          </button>
         </div>
       </div>
 
@@ -668,7 +669,7 @@ async function bootstrap() {
   document.getElementById('ios-install-x')?.addEventListener('click', () => {
     iosModal.classList.add('hidden');
   });
-  initOnlineStatus(document.getElementById('offline-banner') as HTMLElement);
+  const onlineStatus = initOnlineStatus(document.getElementById('offline-banner') as HTMLElement);
 
   const savedTheme = localStorage.getItem(THEME_KEY);
   const initialDark =
@@ -940,6 +941,7 @@ async function bootstrap() {
     try {
       const res = await fetchStopArrivals(stop, state.routesByKey, controller.signal);
       if (controller.signal.aborted) return;
+      onlineStatus.setApiOffline(res.source !== 'realtime');
       if (state.selectedStop && stopKey(state.selectedStop) === stopKey(stop)) {
         const prevScroll = panelBody.scrollTop;
         state.arrivals = res;
@@ -1016,6 +1018,7 @@ async function bootstrap() {
 
   const clearSelection = () => {
     stopAutoRefresh();
+    onlineStatus.setApiOffline(false);
     state.selectedStop = null;
     state.selectedRoute = null;
     state.selectedRouteDir = 0;
@@ -1093,6 +1096,9 @@ async function bootstrap() {
         try {
           const result = await fetchStopArrivals(stop, state.routesByKey, controller.signal);
           if (controller.signal.aborted) return;
+          if (result.source === 'realtime') {
+            onlineStatus.setApiOffline(false);
+          }
           state.favPreviews.set(key, {
             fetchedAt: Date.now(),
             loading: false,
@@ -2273,6 +2279,7 @@ async function bootstrap() {
     state.query = '';
     searchInput.value = '';
     searchClear.classList.add('hidden');
+    searchClear.classList.remove('flex');
     clearSelection();
     applySheetSnap('peek');
     map.resetView();
@@ -2333,8 +2340,10 @@ async function bootstrap() {
 
   searchInput.addEventListener('input', () => {
     state.query = searchInput.value;
-    searchClear.classList.toggle('hidden', state.query.length === 0);
-    if (state.query.length > 0) {
+    const hasQuery = state.query.length > 0;
+    searchClear.classList.toggle('hidden', !hasQuery);
+    searchClear.classList.toggle('flex', hasQuery);
+    if (hasQuery) {
       state.selectedStop = null;
       state.selectedRoute = null;
       if (isMobile() && state.sheetSnap === 'peek') {
@@ -2348,6 +2357,7 @@ async function bootstrap() {
     state.query = '';
     searchInput.value = '';
     searchClear.classList.add('hidden');
+    searchClear.classList.remove('flex');
     renderPanel();
     searchInput.focus();
   });

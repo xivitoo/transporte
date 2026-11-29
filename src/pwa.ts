@@ -17,6 +17,11 @@ export function initServiceWorker() {
   });
 }
 
+function setFlexVisible(el: HTMLElement, visible: boolean) {
+  el.classList.toggle('hidden', !visible);
+  el.classList.toggle('flex', visible);
+}
+
 export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElement, closeIosBtn: HTMLButtonElement) {
   let deferredPrompt: BeforeInstallPromptEvent | null = null;
 
@@ -25,7 +30,7 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
     (window.navigator as unknown as { standalone?: boolean }).standalone === true;
 
   if (isStandalone) {
-    installBtn.classList.add('hidden');
+    setFlexVisible(installBtn, false);
     return;
   }
 
@@ -34,15 +39,15 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
 
   const updateVisibility = () => {
     if (deferredPrompt) {
-      installBtn.classList.remove('hidden');
+      setFlexVisible(installBtn, true);
       installBtn.title = 'Instalar app';
       installBtn.setAttribute('aria-label', 'Instalar app');
     } else if (isIOS) {
-      installBtn.classList.remove('hidden');
+      setFlexVisible(installBtn, true);
       installBtn.title = 'Instalar en iOS';
       installBtn.setAttribute('aria-label', 'Instalar en iOS');
     } else {
-      installBtn.classList.add('hidden');
+      setFlexVisible(installBtn, false);
     }
   };
 
@@ -54,7 +59,7 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    installBtn.classList.add('hidden');
+    setFlexVisible(installBtn, false);
   });
 
   installBtn.addEventListener('click', async () => {
@@ -63,7 +68,7 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
         deferredPrompt = null;
-        installBtn.classList.add('hidden');
+        setFlexVisible(installBtn, false);
       }
     } else if (isIOS) {
       iosModal.classList.remove('hidden');
@@ -83,15 +88,33 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
   updateVisibility();
 }
 
-export function initOnlineStatus(bannerEl: HTMLElement) {
+export function initOnlineStatus(bannerEl: HTMLElement): { setApiOffline: (offline: boolean) => void } {
+  const textEl = bannerEl.querySelector('#offline-banner-text');
+  let apiOffline = false;
+
   const sync = () => {
-    if (navigator.onLine) {
-      bannerEl.classList.add('hidden');
-    } else {
-      bannerEl.classList.remove('hidden');
+    const netOffline = !navigator.onLine;
+    const show = netOffline || apiOffline;
+    bannerEl.classList.toggle('hidden', !show);
+    if (textEl) {
+      textEl.textContent = netOffline
+        ? 'Offline · Sin conexión'
+        : 'Offline · Servicio no disponible';
     }
   };
-  window.addEventListener('online', sync);
+
+  window.addEventListener('online', () => {
+    apiOffline = false;
+    sync();
+  });
   window.addEventListener('offline', sync);
   sync();
+
+  return {
+    setApiOffline(offline: boolean) {
+      if (apiOffline === offline) return;
+      apiOffline = offline;
+      sync();
+    },
+  };
 }
