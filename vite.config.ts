@@ -17,9 +17,9 @@ export default defineConfig(() => {
         includeAssets: ['favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: basePath,
-          name: 'Transporte Público Granada by XivIoT',
-          short_name: 'Transporte Público Granada by XivIoT',
-          description: 'Consulta horarios Online y Offline, paradas cercanas, recorridos y tiempos de Bus Urbano, Interurbano (CTAGR) y Metro en Transporte Público Granada by XivIoT.',
+          name: 'Transporte by XivIoT',
+          short_name: 'Transporte by XivIoT',
+          description: 'Consulta horarios Online y Offline, paradas cercanas, recorridos Ida/Vuelta y tiempos de Bus Urbano, Interurbano (CTAGR) y Metro de Granada en Transporte by XivIoT.',
           theme_color: '#000000',
           background_color: '#000000',
           display: 'standalone',

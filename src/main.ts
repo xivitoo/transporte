@@ -45,7 +45,7 @@ interface AppState {
   showGlobalRoutes: boolean;
 }
 
-const APP_NAME = 'Transporte Público Granada by XivIoT';
+const APP_NAME = 'Transporte by XivIoT';
 const FAVS_KEY = 'granada_mueve_favoritos_v1';
 const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
 const THEME_KEY = 'granada_mueve_tema_v1';
@@ -716,30 +716,45 @@ async function bootstrap() {
   };
 
   const DEFAULT_META_DESC =
-    'Consulta horarios Online y Offline, paradas cercanas, recorridos y tiempos de Bus Urbano, Interurbano (CTAGR) y Metro en Transporte Público Granada by XivIoT.';
+    'Consulta horarios Online y Offline, paradas cercanas, recorridos Ida/Vuelta y tiempos de Bus Urbano, Interurbano (CTAGR) y Metro de Granada en Transporte by XivIoT.';
 
   const syncUrlAndTitle = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete('parada');
     url.searchParams.delete('linea');
 
+    let nextTitle = APP_NAME;
     let nextDesc = DEFAULT_META_DESC;
     if (state.selectedStop) {
       url.searchParams.set('parada', stopKey(state.selectedStop));
-      document.title = `${state.selectedStop.name} · ${APP_NAME}`;
+      nextTitle = `${state.selectedStop.name} · ${APP_NAME}`;
       nextDesc = `Horarios Online y Offline de la parada ${state.selectedStop.name} (${modeLabel(state.selectedStop.mode)}, Cód. ${state.selectedStop.code}) en ${APP_NAME}.`;
     } else if (state.selectedRoute) {
       url.searchParams.set('linea', routeKey(state.selectedRoute));
-      document.title = `Línea ${state.selectedRoute.id} · ${APP_NAME}`;
+      nextTitle = `Línea ${state.selectedRoute.id} · ${APP_NAME}`;
       nextDesc = `Recorrido Ida/Vuelta y paradas de la línea ${state.selectedRoute.id} (${state.selectedRoute.name}) en ${APP_NAME}.`;
-    } else {
-      document.title = APP_NAME;
     }
 
-    const descMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (descMeta) descMeta.content = nextDesc;
+    document.title = nextTitle;
+    const nextUrl = url.toString();
 
-    window.history.replaceState(null, '', url.toString());
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector<HTMLMetaElement>(selector);
+      if (el) el.content = content;
+    };
+
+    setMeta('meta[name="description"]', nextDesc);
+    setMeta('meta[property="og:title"]', nextTitle);
+    setMeta('meta[property="og:description"]', nextDesc);
+    setMeta('meta[property="og:url"]', nextUrl);
+    setMeta('meta[name="twitter:title"]', nextTitle);
+    setMeta('meta[name="twitter:description"]', nextDesc);
+    setMeta('meta[name="twitter:url"]', nextUrl);
+
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) canonical.href = nextUrl;
+
+    window.history.replaceState(null, '', nextUrl);
   };
 
   const sidePanel = document.getElementById('side-panel') as HTMLElement;
