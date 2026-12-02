@@ -46,6 +46,7 @@ interface AppState {
 }
 
 const APP_NAME = 'Transporte by XivIoT';
+const KOFI_URL = 'https://ko-fi.com/U1D02BMLEE';
 const FAVS_KEY = 'granada_mueve_favoritos_v1';
 const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
 const THEME_KEY = 'granada_mueve_tema_v1';
@@ -171,6 +172,8 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
       return `<svg ${base}><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`;
     case 'wifi-off':
       return `<svg ${base}><line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>`;
+    case 'kofi':
+      return `<svg ${base}><path d="M17 8h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"/><path d="M10 14.5s-2.2-1.3-2.2-2.8a1.3 1.3 0 0 1 2.2-.9 1.3 1.3 0 0 1 2.2.9c0 1.5-2.2 2.8-2.2 2.8Z"/></svg>`;
     default:
       return '';
   }
@@ -539,6 +542,21 @@ function buildAppShell(): string {
             <span>Favoritos</span>
           </button>
         </nav>
+
+        <!-- Footer permanente escritorio con acceso directo a Ko-fi -->
+        <footer class="hidden lg:flex items-center justify-between gap-3 px-4 py-2 shrink-0 border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717]">
+          <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${APP_NAME}</span>
+          <a
+            href="${KOFI_URL}"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Donación en Ko-fi"
+            class="min-h-[44px] px-3.5 rounded-xl inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition"
+          >
+            ${svgIcon('kofi', 'w-4 h-4')}
+            <span>Donación</span>
+          </a>
+        </footer>
       </aside>
 
       <!-- Barra inferior fija móvil (< lg) -->
@@ -641,6 +659,53 @@ function buildAppShell(): string {
               Entendido
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Notificación flotante no intrusiva Ko-fi -->
+      <div
+        id="kofi-floating"
+        role="region"
+        aria-label="Apoyar el proyecto"
+        class="hidden fixed z-40 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] inset-x-3 sm:left-auto sm:right-4 sm:w-[360px] lg:left-[426px] lg:right-auto lg:bottom-16 rounded-2xl bg-white/95 dark:bg-[#171717]/95 backdrop-blur-xl shadow-2xl ring-1 ring-black/10 dark:ring-white/15 p-3.5"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <span class="mt-0.5 text-neutral-950 dark:text-white shrink-0">${svgIcon('kofi', 'w-5 h-5')}</span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-neutral-950 dark:text-white leading-snug">Apoya ${APP_NAME}</p>
+              <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                Si te ayuda en tu día a día, puedes invitarme a un café para mantenerlo gratis y actualizado.
+              </p>
+            </div>
+          </div>
+          <button
+            id="kofi-close"
+            type="button"
+            aria-label="Cerrar aviso de donación"
+            class="h-11 w-11 -mr-1.5 -mt-1.5 rounded-xl flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] hover:text-neutral-950 dark:hover:text-white shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+          >
+            ${svgIcon('close', 'w-4 h-4')}
+          </button>
+        </div>
+        <div class="mt-3 flex items-center justify-end gap-2">
+          <button
+            id="kofi-dismiss"
+            type="button"
+            class="min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+          >
+            Ahora no
+          </button>
+          <a
+            id="kofi-donate-cta"
+            href="${KOFI_URL}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="min-h-[44px] px-4 rounded-xl inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold active:scale-[0.98] ui-transition"
+          >
+            ${svgIcon('kofi', 'w-4 h-4')}
+            <span>Donación</span>
+          </a>
         </div>
       </div>
 
@@ -1794,17 +1859,33 @@ async function bootstrap() {
     `;
   };
 
+  const renderMobileFooter = () => `
+    <footer class="lg:hidden mt-5 pt-3 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
+      <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${APP_NAME}</span>
+      <a
+        href="${KOFI_URL}"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Donación en Ko-fi"
+        class="min-h-[44px] px-3.5 rounded-xl inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition"
+      >
+        ${svgIcon('kofi', 'w-4 h-4')}
+        <span>Donación</span>
+      </a>
+    </footer>
+  `;
+
   const renderPanel = () => {
     updateNavAndModeButtons();
 
     if (state.selectedStop) {
-      panelBody.innerHTML = renderStopDetail(state.selectedStop);
+      panelBody.innerHTML = renderStopDetail(state.selectedStop) + renderMobileFooter();
       wireDynamicHandlers();
       return;
     }
 
     if (state.selectedRoute) {
-      panelBody.innerHTML = renderRouteDetail(state.selectedRoute);
+      panelBody.innerHTML = renderRouteDetail(state.selectedRoute) + renderMobileFooter();
       wireDynamicHandlers();
       return;
     }
@@ -1842,7 +1923,7 @@ async function bootstrap() {
       if (!html) {
         html = `<div class="py-10 text-center text-sm text-neutral-500 dark:text-neutral-400">No se encontraron líneas ni paradas en Granada para "${escapeHtml(state.query)}".</div>`;
       }
-      panelBody.innerHTML = html;
+      panelBody.innerHTML = html + renderMobileFooter();
       wireDynamicHandlers();
       return;
     }
@@ -1856,6 +1937,7 @@ async function bootstrap() {
             <p class="text-sm font-bold text-neutral-950 dark:text-white">Aún no tienes paradas guardadas</p>
             <p class="text-xs text-neutral-500 dark:text-neutral-400 max-w-xs mx-auto leading-relaxed">Toca cualquier parada en el mapa o en el buscador y pulsa "Guardar" para ver sus próximas salidas sin abrirlas.</p>
           </div>
+          ${renderMobileFooter()}
         `;
       } else {
         const keyLimit = Math.min(3, favStops.length);
@@ -1872,6 +1954,7 @@ async function bootstrap() {
           <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
             ${favStops.map((s, idx) => renderFavoriteStopRow(s, idx < 3, true)).join('')}
           </div>
+          ${renderMobileFooter()}
         `;
         wireDynamicHandlers();
       }
@@ -1885,6 +1968,7 @@ async function bootstrap() {
         <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
           ${filteredRoutes.map(renderRouteRow).join('')}
         </div>
+        ${renderMobileFooter()}
       `;
       wireDynamicHandlers();
       return;
@@ -1963,7 +2047,7 @@ async function bootstrap() {
       `;
     }
 
-    panelBody.innerHTML = html;
+    panelBody.innerHTML = html + renderMobileFooter();
     wireDynamicHandlers();
   };
 
@@ -2385,6 +2469,64 @@ async function bootstrap() {
   document.getElementById('btn-zoom-in')?.addEventListener('click', () => map.zoomBy(1.1, getMobileBottomClearance()));
   document.getElementById('btn-zoom-out')?.addEventListener('click', () => map.zoomBy(-1.1, getMobileBottomClearance()));
   document.getElementById('btn-reset-view')?.addEventListener('click', () => map.resetView());
+
+  // Notificación flotante Ko-fi: 2 min inicial (120.000 ms), repetir cada 10 min (600.000 ms) tras cerrar o interactuar
+  const kofiFloating = document.getElementById('kofi-floating') as HTMLElement | null;
+  if (kofiFloating) {
+    const KOFI_INITIAL_MS = 120_000;
+    const KOFI_REPEAT_MS = 600_000;
+    let kofiTimer: number | null = null;
+    let kofiNextAt = Date.now() + KOFI_INITIAL_MS;
+    let kofiVisible = false;
+
+    const clearKofiTimer = () => {
+      if (kofiTimer !== null) {
+        window.clearTimeout(kofiTimer);
+        kofiTimer = null;
+      }
+    };
+
+    const showKofiFloating = () => {
+      if (kofiVisible) return;
+      if (document.visibilityState !== 'visible') return;
+      clearKofiTimer();
+      kofiFloating.classList.remove('hidden');
+      kofiVisible = true;
+    };
+
+    const scheduleKofiFloating = (delayMs: number) => {
+      clearKofiTimer();
+      kofiNextAt = Date.now() + delayMs;
+      kofiTimer = window.setTimeout(() => {
+        showKofiFloating();
+      }, delayMs);
+    };
+
+    const dismissKofiFloating = () => {
+      kofiFloating.classList.add('hidden');
+      kofiVisible = false;
+      scheduleKofiFloating(KOFI_REPEAT_MS);
+    };
+
+    document.getElementById('kofi-close')?.addEventListener('click', dismissKofiFloating);
+    document.getElementById('kofi-dismiss')?.addEventListener('click', dismissKofiFloating);
+    document.getElementById('kofi-donate-cta')?.addEventListener('click', dismissKofiFloating);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || kofiVisible) return;
+      const remaining = kofiNextAt - Date.now();
+      if (remaining <= 0) {
+        showKofiFloating();
+      } else {
+        clearKofiTimer();
+        kofiTimer = window.setTimeout(() => {
+          showKofiFloating();
+        }, remaining);
+      }
+    });
+
+    scheduleKofiFloating(KOFI_INITIAL_MS);
+  }
 
   const autoCenterIfPermitted = async () => {
     if (!navigator.geolocation || !navigator.permissions?.query) return;
