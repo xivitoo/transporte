@@ -213,12 +213,22 @@
   <body>
     <div id="app">
       <main style="max-width:760px;margin:2rem auto;padding:1.25rem;font-family:system-ui,sans-serif;color:#0a0a0a;line-height:1.6">
-        <header style="display:flex;align-items:center;gap:1rem;margin-bottom:1rem">
-          <img src="%BASE_URL%pwa-192x192.png" alt="Logo Transporte by XivIoT" width="64" height="64" style="border-radius:14px;filter:grayscale(100%)" />
-          <div>
-            <h1 style="margin:0;font-size:1.75rem">Transporte by XivIoT</h1>
-            <p style="margin:0.25rem 0 0;color:#737373">Mapa interactivo y horarios Online y Offline del transporte público de Granada</p>
+        <header style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1rem">
+          <div style="display:flex;align-items:center;gap:1rem;min-width:0">
+            <img src="%BASE_URL%pwa-192x192.png" alt="Logo Transporte by XivIoT" width="64" height="64" style="border-radius:14px;filter:grayscale(100%);flex-shrink:0" />
+            <div style="min-width:0">
+              <h1 style="margin:0;font-size:1.75rem">Transporte by XivIoT</h1>
+              <p style="margin:0.25rem 0 0;color:#737373">Mapa interactivo y horarios Online y Offline del transporte público de Granada</p>
+            </div>
           </div>
+          <a
+            href="https://xivitoo.github.io/"
+            aria-label="Volver a la Suite"
+            style="display:inline-flex;align-items:center;gap:0.5rem;min-height:44px;padding:0 0.75rem;border-radius:0.75rem;border:1px solid #e5e5e5;background:#fafafa;color:#262626;font-size:0.75rem;font-weight:600;text-decoration:none;white-space:nowrap;flex-shrink:0"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            <span>Volver a la Suite</span>
+          </a>
         </header>
         <section>
           <h2>Bus Urbano, Consorcio Interurbano (CTAGR) y Metro de Granada</h2>

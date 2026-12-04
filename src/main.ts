@@ -46,6 +46,7 @@ interface AppState {
 }
 
 const APP_NAME = 'Transporte by XivIoT';
+const SUITE_URL = 'https://xivitoo.github.io/';
 const KOFI_URL = 'https://ko-fi.com/U1D02BMLEE';
 const FAVS_KEY = 'granada_mueve_favoritos_v1';
 const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
@@ -174,9 +175,24 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
       return `<svg ${base}><line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>`;
     case 'kofi':
       return `<svg ${base}><path d="M17 8h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"/><path d="M10 14.5s-2.2-1.3-2.2-2.8a1.3 1.3 0 0 1 2.2-.9 1.3 1.3 0 0 1 2.2.9c0 1.5-2.2 2.8-2.2 2.8Z"/></svg>`;
+    case 'arrow-left':
+      return `<svg ${base}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>`;
     default:
       return '';
   }
+}
+
+function renderSuiteBackLink(sizeClass = 'min-h-[44px] px-3', surfaceClass = 'bg-neutral-50 dark:bg-neutral-800'): string {
+  return `
+    <a
+      href="${SUITE_URL}"
+      aria-label="Volver a la Suite"
+      class="${sizeClass} ${surfaceClass} rounded-xl inline-flex items-center gap-1.5 border border-neutral-200 text-neutral-800 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-700 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition"
+    >
+      ${svgIcon('arrow-left', 'w-4 h-4')}
+      <span>Volver a la Suite</span>
+    </a>
+  `;
 }
 
 function favLabelIconName(label: string): string {
@@ -277,7 +293,22 @@ function buildAppShell(): string {
 
         <!-- Barra Flotante Superior Centrada (pt-safe, max-w-4xl) -->
         <div class="pointer-events-none absolute inset-x-0 top-0 z-20 pt-safe">
-          <div class="mx-auto max-w-4xl px-3 pt-3 flex flex-col gap-2">
+          <div class="mx-auto max-w-4xl px-3 pt-2.5 flex flex-col gap-2">
+            <!-- Fila móvil superior: marca compacta + Volver a la Suite -->
+            <div class="lg:hidden flex items-center justify-between gap-2">
+              <a
+                href="${import.meta.env.BASE_URL}"
+                id="brand-reset-mobile"
+                aria-label="${APP_NAME} — Inicio"
+                title="${APP_NAME}"
+                class="pointer-events-auto min-w-0 inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition"
+              >
+                <img src="${logoSrc}" alt="${APP_NAME}" class="h-7 w-7 rounded-lg object-cover grayscale shrink-0" />
+                <span class="text-xs font-bold text-neutral-950 dark:text-white truncate">${APP_NAME}</span>
+              </a>
+              ${renderSuiteBackLink('pointer-events-auto min-h-[36px] px-2.5 shadow-md backdrop-blur-md', 'bg-white/92 dark:bg-neutral-800/95')}
+            </div>
+
             <!-- Fila 1: Selector principal compacto a la izquierda + Acciones rápidas cuadradas a la derecha -->
             <div class="flex items-center justify-between gap-2">
               <button
@@ -460,8 +491,8 @@ function buildAppShell(): string {
           sheet-spring lg:transform-none!
         "
       >
-        <!-- 1. Cabecera superior limpia en Escritorio (únicamente logotipo h-11 w-11 rounded-xl) -->
-        <div class="hidden lg:flex items-center px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+        <!-- 1. Cabecera superior limpia en Escritorio (logotipo + Volver a la Suite) -->
+        <div class="hidden lg:flex items-center justify-between gap-3 px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
           <a
             href="${import.meta.env.BASE_URL}"
             id="brand-reset"
@@ -471,6 +502,7 @@ function buildAppShell(): string {
           >
             <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
           </a>
+          ${renderSuiteBackLink('min-h-[44px] px-3')}
         </div>
 
         <!-- Tirador superior táctil + barra de título breve y dato meta tabular en Móvil -->
@@ -599,17 +631,20 @@ function buildAppShell(): string {
         aria-label="Selector rápido de paradas y líneas"
       >
         <div class="mx-auto w-full max-w-4xl flex flex-col h-full px-4 py-3">
-          <!-- Cabecera modal: solo logotipo + botón de cierre -->
+          <!-- Cabecera modal: logotipo + Volver a la Suite + botón de cierre -->
           <div class="flex items-center justify-between gap-3 pb-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
             <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
-            <button
-              id="quick-modal-close"
-              type="button"
-              aria-label="Cerrar selector"
-              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
-            >
-              ${svgIcon('close', 'w-5 h-5')}
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              ${renderSuiteBackLink('min-h-[44px] px-3')}
+              <button
+                id="quick-modal-close"
+                type="button"
+                aria-label="Cerrar selector"
+                class="h-11 w-11 rounded-xl flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              >
+                ${svgIcon('close', 'w-5 h-5')}
+              </button>
+            </div>
           </div>
 
           <!-- Buscador superior limpio -->
@@ -635,16 +670,19 @@ function buildAppShell(): string {
       <div id="ios-install-modal" class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md pt-safe pb-safe">
         <div class="min-h-full flex items-center justify-center p-4">
           <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl">
-            <div class="flex items-center justify-between mb-4">
-              <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale" />
-              <button
-                id="ios-install-x"
-                type="button"
-                aria-label="Cerrar"
-                class="h-11 w-11 rounded-xl flex items-center justify-center bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white active:scale-[0.98] ui-transition cursor-pointer"
-              >
-                ${svgIcon('close', 'w-5 h-5')}
-              </button>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
+              <div class="flex items-center gap-2 shrink-0">
+                ${renderSuiteBackLink('min-h-[44px] px-3')}
+                <button
+                  id="ios-install-x"
+                  type="button"
+                  aria-label="Cerrar"
+                  class="h-11 w-11 rounded-xl flex items-center justify-center bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  ${svgIcon('close', 'w-5 h-5')}
+                </button>
+              </div>
             </div>
             <h3 class="text-base font-bold text-neutral-950 dark:text-white">Instalar en iPhone o iPad</h3>
             <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
@@ -714,7 +752,7 @@ function buildAppShell(): string {
         id="app-toast"
         role="status"
         aria-live="polite"
-        class="pointer-events-none hidden fixed top-[128px] lg:top-[120px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold shadow-xl whitespace-nowrap"
+        class="pointer-events-none hidden fixed top-[172px] lg:top-[120px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold shadow-xl whitespace-nowrap"
       ></div>
     </div>
   `;
@@ -2372,7 +2410,7 @@ async function bootstrap() {
     }
   });
 
-  document.getElementById('brand-reset')?.addEventListener('click', (e) => {
+  const handleBrandReset = (e: Event) => {
     e.preventDefault();
     state.tab = 'explorar';
     state.query = '';
@@ -2382,7 +2420,10 @@ async function bootstrap() {
     clearSelection();
     applySheetSnap('peek');
     map.resetView();
-  });
+  };
+
+  document.getElementById('brand-reset')?.addEventListener('click', handleBrandReset);
+  document.getElementById('brand-reset-mobile')?.addEventListener('click', handleBrandReset);
 
   document.getElementById('theme-toggle')?.addEventListener('click', () => {
     applyTheme(!state.darkTheme);
