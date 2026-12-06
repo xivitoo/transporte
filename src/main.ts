@@ -46,7 +46,9 @@ interface AppState {
 }
 
 const APP_NAME = 'Transporte by XivIoT';
-const SUITE_URL = 'https://xivitoo.github.io/';
+const DEFAULT_DOC_TITLE = 'Transporte by XivIoT – Horarios Bus y Metro Granada';
+const SUITE_URL = 'https://xiviot.com/';
+const CANONICAL_BASE_URL = 'https://xiviot.com/transporte/';
 const KOFI_URL = 'https://ko-fi.com/U1D02BMLEE';
 const FAVS_KEY = 'granada_mueve_favoritos_v1';
 const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
@@ -819,27 +821,34 @@ async function bootstrap() {
   };
 
   const DEFAULT_META_DESC =
-    'Consulta horarios Online y Offline, paradas cercanas, recorridos Ida/Vuelta y tiempos de Bus Urbano, Interurbano (CTAGR) y Metro de Granada en Transporte by XivIoT.';
+    'Consulta horarios Online y Offline, paradas cercanas y recorridos de Bus Urbano, Interurbano (CTAGR) y Metro de Granada con Transporte by XivIoT.';
 
   const syncUrlAndTitle = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete('parada');
     url.searchParams.delete('linea');
 
-    let nextTitle = APP_NAME;
+    const canonicalUrl = new URL(CANONICAL_BASE_URL);
+
+    let nextTitle = DEFAULT_DOC_TITLE;
     let nextDesc = DEFAULT_META_DESC;
     if (state.selectedStop) {
-      url.searchParams.set('parada', stopKey(state.selectedStop));
+      const key = stopKey(state.selectedStop);
+      url.searchParams.set('parada', key);
+      canonicalUrl.searchParams.set('parada', key);
       nextTitle = `${state.selectedStop.name} · ${APP_NAME}`;
       nextDesc = `Horarios Online y Offline de la parada ${state.selectedStop.name} (${modeLabel(state.selectedStop.mode)}, Cód. ${state.selectedStop.code}) en ${APP_NAME}.`;
     } else if (state.selectedRoute) {
-      url.searchParams.set('linea', routeKey(state.selectedRoute));
+      const key = routeKey(state.selectedRoute);
+      url.searchParams.set('linea', key);
+      canonicalUrl.searchParams.set('linea', key);
       nextTitle = `Línea ${state.selectedRoute.id} · ${APP_NAME}`;
       nextDesc = `Recorrido Ida/Vuelta y paradas de la línea ${state.selectedRoute.id} (${state.selectedRoute.name}) en ${APP_NAME}.`;
     }
 
     document.title = nextTitle;
     const nextUrl = url.toString();
+    const nextCanonicalUrl = canonicalUrl.toString();
 
     const setMeta = (selector: string, content: string) => {
       const el = document.querySelector<HTMLMetaElement>(selector);
@@ -849,13 +858,18 @@ async function bootstrap() {
     setMeta('meta[name="description"]', nextDesc);
     setMeta('meta[property="og:title"]', nextTitle);
     setMeta('meta[property="og:description"]', nextDesc);
-    setMeta('meta[property="og:url"]', nextUrl);
+    setMeta('meta[property="og:url"]', nextCanonicalUrl);
     setMeta('meta[name="twitter:title"]', nextTitle);
     setMeta('meta[name="twitter:description"]', nextDesc);
-    setMeta('meta[name="twitter:url"]', nextUrl);
+    setMeta('meta[name="twitter:url"]', nextCanonicalUrl);
 
-    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (canonical) canonical.href = nextUrl;
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = nextCanonicalUrl;
 
     window.history.replaceState(null, '', nextUrl);
   };

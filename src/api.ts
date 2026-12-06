@@ -86,8 +86,12 @@ async function fetchMovgrJson<T>(apiPath: string, externalSignal?: AbortSignal):
   }
 
   // 2. En entornos con servidor Node/Express (desarrollo o VPS), probar proxy local /api/movgr/*
-  const isGitHubPages = typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
-  if (!isGitHubPages) {
+  const isStaticPagesHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname.endsWith('.github.io') ||
+      window.location.hostname === 'xiviot.com' ||
+      window.location.hostname.endsWith('.xiviot.com'));
+  if (!isStaticPagesHost) {
     const req = createRequestSignal(timeoutMs, externalSignal);
     try {
       const proxyRes = await fetch(`/api/movgr${apiPath}`, {
