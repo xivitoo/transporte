@@ -21,6 +21,7 @@ const OUT_DIR = path.join(ROOT, 'public', 'data');
 const STATE_PATH = path.join(GTFS_DIR, 'nap-state.json');
 
 const NAP_BASE = 'https://nap.transportes.gob.es/api';
+const USER_AGENT = 'TransporteGranada-GTFS-Sync/1.0';
 
 const GRANADA_DATASETS = [
   { mode: 'metro', conjuntoDatoId: 1370, label: 'Metro de Granada' },
@@ -88,12 +89,13 @@ async function napFetchJson(endpointPath, apiKey) {
     headers: {
       ApiKey: apiKey,
       accept: 'application/json',
+      'User-Agent': USER_AGENT,
     },
     signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(`NAP API HTTP ${res.status} en ${endpointPath}: ${body.slice(0, 200)}`);
+    throw new Error(`NAP API HTTP ${res.status} en ${endpointPath}: ${body.slice(0, 250)}`);
   }
   return res.json();
 }
@@ -119,7 +121,7 @@ function normalizeFileCandidate(rawFile, fallbackDatasetId) {
       ''
   ).trim();
   const urlDescargaDirecta = String(
-    rawFile.urlDescargaDirecta ?? rawFile.downloadUrl ?? ''
+    rawFile.urlDescargaDirecta ?? rawFile.url ?? rawFile.downloadUrl ?? ''
   ).trim();
   const conjuntoDatoId = Number(
     rawFile.conjuntoDatoId ??
@@ -139,8 +141,8 @@ function normalizeFileCandidate(rawFile, fallbackDatasetId) {
   };
 }
 
-function pickBestGtfsFile(candidates) {
-  if (!candidates.length) return null;
+function sortGtfsCandidates(candidates) {
+  if (!candidates.length) return [];
 
   const isGtfsOrZip = (f) => {
     const kind = `${f.tipoFichero} ${f.nombreFichero}`.toLowerCase();
@@ -158,7 +160,7 @@ function pickBestGtfsFile(candidates) {
     const tb = b.fechaActualizacion ? Date.parse(b.fechaActualizacion) || 0 : 0;
     if (tb !== ta) return tb - ta;
     return b.ficheroId - a.ficheroId;
-  })[0];
+  });
 }
 
 function findDatasetCandidatesInList(listPayload, conjuntoDatoId) {
@@ -198,60 +200,173 @@ function findDatasetCandidatesInList(listPayload, conjuntoDatoId) {
   return candidates;
 }
 
-async function resolveFileForDataset(listPayload, dataset, apiKey) {
-  let candidates = findDatasetCandidatesInList(listPayload, dataset.conjuntoDatoId);
+async function resolveCandidatesForDataset(listPayload, dataset, apiKey) {
+  const fromList = findDatasetCandidatesInList(listPayload, dataset.conjuntoDatoId);
+  let fromHist = [];
 
-  if (candidates.length === 0) {
-    try {
-      const hist = await napFetchJson(`/Fichero/historico/${dataset.conjuntoDatoId}`, apiKey);
-      const histItems = Array.isArray(hist) ? hist : Array.isArray(hist?.data) ? hist.data : [];
-      for (const h of histItems) {
-        const norm = normalizeFileCandidate(h, dataset.conjuntoDatoId);
-        if (norm) candidates.push(norm);
-      }
-    } catch {
-      // Fallback silencioso: si tampoco responde el histórico se notificará abajo
-    }
+  try {
+    const hist = await napFetchJson(`/Fichero/historico/${dataset.conjuntoDatoId}`, apiKey);
+    const histItems = Array.isArray(hist) ? hist : Array.isArray(hist?.data) ? hist.data : [];
+    fromHist = histItems
+      .map((h) => normalizeFileCandidate(h, dataset.conjuntoDatoId))
+      .filter(Boolean);
+  } catch {
+    // El endpoint histórico es opcional como respaldo
   }
 
-  return pickBestGtfsFile(candidates);
+  const seenIds = new Set();
+  const merged = [];
+  for (const c of [...sortGtfsCandidates(fromList), ...sortGtfsCandidates(fromHist)]) {
+    if (seenIds.has(c.ficheroId)) continue;
+    seenIds.add(c.ficheroId);
+    merged.push(c);
+  }
+  return merged;
 }
 
-async function downloadZipBuffer(fileMeta, apiKey) {
-  const downloadUrl =
-    fileMeta.urlDescargaDirecta &&
-    fileMeta.urlDescargaDirecta.startsWith('https://nap.transportes.gob.es/')
-      ? fileMeta.urlDescargaDirecta
-      : `${NAP_BASE}/Fichero/download/${fileMeta.ficheroId}`;
+function isZipBuffer(buf) {
+  return (
+    buf.length >= 100 &&
+    buf[0] === 0x50 &&
+    buf[1] === 0x4b &&
+    buf[2] === 0x03 &&
+    buf[3] === 0x04
+  );
+}
 
-  const res = await fetch(downloadUrl, {
+function extractUrlFromTextOrJson(text) {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^["']|["']$/g, '');
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (typeof parsed === 'string' && /^https?:\/\//i.test(parsed.trim())) {
+      return parsed.trim();
+    }
+    if (parsed && typeof parsed === 'object') {
+      const possible =
+        parsed.url ||
+        parsed.link ||
+        parsed.downloadLink ||
+        parsed.urlDescargaDirecta ||
+        parsed.data ||
+        parsed.result;
+      if (typeof possible === 'string' && /^https?:\/\//i.test(possible.trim())) {
+        return possible.trim();
+      }
+    }
+  } catch {
+    // No es JSON
+  }
+
+  const match = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
+  return match ? match[0] : null;
+}
+
+async function fetchBinaryFromUrl(url, apiKey) {
+  const isNap = url.startsWith('https://nap.transportes.gob.es/');
+  const headers = {
+    'User-Agent': USER_AGENT,
+    accept: '*/*',
+  };
+  if (isNap) {
+    headers.ApiKey = apiKey;
+  }
+
+  const res = await fetch(url, {
+    headers,
+    redirect: 'follow',
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) {
+    const snippet = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} en ${url}${snippet ? ` (${snippet.slice(0, 140)})` : ''}`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (!isZipBuffer(buf)) {
+    const preview = buf.toString('utf8', 0, Math.min(buf.length, 160)).replace(/\s+/g, ' ');
+    throw new Error(`Respuesta no-ZIP (${buf.length} bytes) desde ${url}: ${preview}`);
+  }
+  return buf;
+}
+
+async function resolveDownloadLinkAndFetch(endpointUrl, apiKey) {
+  const res = await fetch(endpointUrl, {
     headers: {
       ApiKey: apiKey,
-      accept: 'application/octet-stream',
+      accept: 'application/json, text/plain, */*',
+      'User-Agent': USER_AGENT,
     },
-    signal: AbortSignal.timeout(120_000),
+    redirect: 'follow',
+    signal: AbortSignal.timeout(90_000),
   });
 
   if (!res.ok) {
-    throw new Error(`Error descargando ficheroId=${fileMeta.ficheroId} (HTTP ${res.status})`);
-  }
-
-  const buf = Buffer.from(await res.arrayBuffer());
-  // Verificar cabecera PK\x03\x04 de archivo ZIP válido
-  if (
-    buf.length < 100 ||
-    buf[0] !== 0x50 ||
-    buf[1] !== 0x4b ||
-    buf[2] !== 0x03 ||
-    buf[3] !== 0x04
-  ) {
+    const snippet = await res.text().catch(() => '');
     throw new Error(
-      `La respuesta de ficheroId=${fileMeta.ficheroId} no es un ZIP válido (${buf.length} bytes).`
+      `HTTP ${res.status} en ${endpointUrl}${snippet ? ` (${snippet.slice(0, 140)})` : ''}`
     );
   }
 
-  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-  return { buf, sha256 };
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (isZipBuffer(buf)) {
+    return buf;
+  }
+
+  const text = buf.toString('utf8');
+  const extractedUrl = extractUrlFromTextOrJson(text);
+  if (!extractedUrl) {
+    throw new Error(
+      `El endpoint ${endpointUrl} no devolvió un ZIP ni una URL válida (${text.slice(0, 160)})`
+    );
+  }
+
+  return fetchBinaryFromUrl(extractedUrl, apiKey);
+}
+
+async function downloadZipBuffer(fileMeta, apiKey) {
+  const attempts = [];
+
+  if (
+    fileMeta.urlDescargaDirecta &&
+    /^https?:\/\//i.test(fileMeta.urlDescargaDirecta) &&
+    !fileMeta.urlDescargaDirecta.includes(`/Fichero/download/${fileMeta.ficheroId}`)
+  ) {
+    attempts.push(() => fetchBinaryFromUrl(fileMeta.urlDescargaDirecta, apiKey));
+  }
+
+  // Endpoints recomendados y respaldos oficiales del NAP (download/{id} está deprecado y puede devolver 500)
+  attempts.push(() =>
+    resolveDownloadLinkAndFetch(`${NAP_BASE}/Fichero/downloadLink/${fileMeta.ficheroId}`, apiKey)
+  );
+  attempts.push(() =>
+    resolveDownloadLinkAndFetch(
+      `${NAP_BASE}/Fichero/historico/downloadLink/${fileMeta.ficheroId}`,
+      apiKey
+    )
+  );
+  attempts.push(() =>
+    fetchBinaryFromUrl(`${NAP_BASE}/Fichero/download/${fileMeta.ficheroId}`, apiKey)
+  );
+
+  const errors = [];
+  for (const runAttempt of attempts) {
+    try {
+      const buf = await runAttempt();
+      const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+      return { buf, sha256 };
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  throw new Error(
+    `No se pudo descargar ficheroId=${fileMeta.ficheroId}: ${errors.join(' | ')}`
+  );
 }
 
 function writeModeZip(mode, zipBuffer) {
@@ -292,29 +407,32 @@ async function main() {
   const listPayload = await napFetchJson('/Fichero/GetList', apiKey);
 
   let anyUpdated = false;
+  let failedCount = 0;
   const nowIso = new Date().toISOString();
 
   for (const dataset of GRANADA_DATASETS) {
-    const fileMeta = await resolveFileForDataset(listPayload, dataset, apiKey);
-    if (!fileMeta) {
+    const candidates = await resolveCandidatesForDataset(listPayload, dataset, apiKey);
+    if (!candidates.length) {
       console.warn(
         `  ! [${dataset.mode}] No se encontró fichero GTFS para ConjuntoDato ${dataset.conjuntoDatoId}.`
       );
+      failedCount++;
       continue;
     }
 
+    const primary = candidates[0];
     const prev = state.datasets[dataset.mode];
     const sameRemoteMeta =
       !force &&
       schedulesReady &&
       prev &&
-      prev.ficheroId === fileMeta.ficheroId &&
-      prev.fechaActualizacion === fileMeta.fechaActualizacion &&
+      prev.ficheroId === primary.ficheroId &&
+      prev.fechaActualizacion === primary.fechaActualizacion &&
       Boolean(prev.sha256);
 
     if (sameRemoteMeta) {
       console.log(
-        `  = [${dataset.mode}] Sin cambios (ConjuntoDato ${dataset.conjuntoDatoId}, ficheroId ${fileMeta.ficheroId}, ${fileMeta.fechaActualizacion || 'sin fecha'}).`
+        `  = [${dataset.mode}] Sin cambios (ConjuntoDato ${dataset.conjuntoDatoId}, ficheroId ${primary.ficheroId}, ${primary.fechaActualizacion || 'sin fecha'}).`
       );
       state.datasets[dataset.mode] = {
         ...prev,
@@ -323,10 +441,35 @@ async function main() {
       continue;
     }
 
-    console.log(
-      `  ↓ [${dataset.mode}] Descargando ConjuntoDato ${dataset.conjuntoDatoId} -> ficheroId ${fileMeta.ficheroId} (${fileMeta.nombreFichero || 'gtfs.zip'})...`
-    );
-    const { buf, sha256 } = await downloadZipBuffer(fileMeta, apiKey);
+    let downloaded = null;
+    let chosenMeta = null;
+    let lastError = null;
+
+    for (const candidate of candidates.slice(0, 3)) {
+      console.log(
+        `  ↓ [${dataset.mode}] Descargando ConjuntoDato ${dataset.conjuntoDatoId} -> ficheroId ${candidate.ficheroId} (${candidate.nombreFichero || 'gtfs.zip'})...`
+      );
+      try {
+        downloaded = await downloadZipBuffer(candidate, apiKey);
+        chosenMeta = candidate;
+        break;
+      } catch (err) {
+        lastError = err;
+        console.warn(
+          `    ! Intento fallido con ficheroId ${candidate.ficheroId}: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
+
+    if (!downloaded || !chosenMeta) {
+      failedCount++;
+      console.error(
+        `  ✗ [${dataset.mode}] Error descargando ConjuntoDato ${dataset.conjuntoDatoId}: ${lastError instanceof Error ? lastError.message : String(lastError)}`
+      );
+      continue;
+    }
+
+    const { buf, sha256 } = downloaded;
 
     if (!force && schedulesReady && prev && prev.sha256 === sha256) {
       console.log(
@@ -334,9 +477,9 @@ async function main() {
       );
       state.datasets[dataset.mode] = {
         conjuntoDatoId: dataset.conjuntoDatoId,
-        ficheroId: fileMeta.ficheroId,
-        nombreFichero: fileMeta.nombreFichero,
-        fechaActualizacion: fileMeta.fechaActualizacion,
+        ficheroId: chosenMeta.ficheroId,
+        nombreFichero: chosenMeta.nombreFichero,
+        fechaActualizacion: chosenMeta.fechaActualizacion,
         sha256,
         checkedAt: nowIso,
         downloadedAt: prev.downloadedAt || nowIso,
@@ -350,9 +493,9 @@ async function main() {
 
     state.datasets[dataset.mode] = {
       conjuntoDatoId: dataset.conjuntoDatoId,
-      ficheroId: fileMeta.ficheroId,
-      nombreFichero: fileMeta.nombreFichero,
-      fechaActualizacion: fileMeta.fechaActualizacion,
+      ficheroId: chosenMeta.ficheroId,
+      nombreFichero: chosenMeta.nombreFichero,
+      fechaActualizacion: chosenMeta.fechaActualizacion,
       sha256,
       checkedAt: nowIso,
       downloadedAt: nowIso,
@@ -364,6 +507,11 @@ async function main() {
   saveState(state);
 
   writeGithubOutput('updated', anyUpdated ? 'true' : 'false');
+
+  if (failedCount > 0 && !anyUpdated && !optional) {
+    throw new Error(`Fallaron ${failedCount} conjuntos de datos del NAP sin ninguna actualización.`);
+  }
+
   console.log(
     anyUpdated
       ? 'Descarga NAP completada: hay nuevos GTFS listos para procesar.'
