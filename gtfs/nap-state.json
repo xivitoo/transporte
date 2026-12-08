@@ -1,0 +1,32 @@
+{
+  "updatedAt": "2026-12-08T18:30:29.601Z",
+  "datasets": {
+    "metro": {
+      "conjuntoDatoId": 1370,
+      "ficheroId": 187107,
+      "nombreFichero": "",
+      "fechaActualizacion": "",
+      "sha256": "e3ba73e9017c5b9af9fae6a8ec1053d2c6b216e2f54cde4889b95cbad9bc9569",
+      "checkedAt": "2026-12-08T18:30:29.601Z",
+      "downloadedAt": "2026-12-08T18:30:29.601Z"
+    },
+    "urbano": {
+      "conjuntoDatoId": 1367,
+      "ficheroId": 179991,
+      "nombreFichero": "",
+      "fechaActualizacion": "",
+      "sha256": "219ca15ba5824b32b27de9cd240b946e037c5659653019738f96aed152704004",
+      "checkedAt": "2026-12-08T18:30:29.601Z",
+      "downloadedAt": "2026-12-08T18:30:29.601Z"
+    },
+    "interurbano": {
+      "conjuntoDatoId": 1365,
+      "ficheroId": 203486,
+      "nombreFichero": "",
+      "fechaActualizacion": "",
+      "sha256": "e8621bc02452c827189080b908fb5108fcaea10c874ecddda79feef1387673a8",
+      "checkedAt": "2026-12-08T18:30:29.601Z",
+      "downloadedAt": "2026-12-08T18:30:29.601Z"
+    }
+  }
+}
