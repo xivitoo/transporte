@@ -4,7 +4,7 @@ import './index.css';
 import { fetchLineVehicles, fetchStopArrivals, loadNetworkData } from './api';
 import { GranadaTransitMap } from './map';
 import { initOnlineStatus, initPWAInstall, initServiceWorker } from './pwa';
-import { buildOrderedDirections } from './routeOrder';
+import { buildOrderedDirections, estimateRouteTrip, extractPolylineSegment } from './routeOrder';
 import type { Route, Stop, StopArrivalsResult, TransitMode, VehicleItem } from './types';
 
 type ActiveTab = 'explorar' | 'lineas' | 'favoritos';
@@ -30,6 +30,9 @@ interface AppState {
   selectedStop: Stop | null;
   selectedRoute: Route | null;
   selectedRouteDir: number;
+  routeTripStartKey: string | null;
+  routeTripEndKey: string | null;
+  routeTripPickTarget: 'start' | 'end' | null;
   arrivals: StopArrivalsResult | null;
   arrivalsLoading: boolean;
   lineVehicles: VehicleItem[];
@@ -42,7 +45,6 @@ interface AppState {
   locationError: string | null;
   sheetSnap: SheetSnap;
   darkTheme: boolean;
-  showGlobalRoutes: boolean;
 }
 
 const APP_NAME = 'Transporte by XivIoT';
@@ -53,7 +55,6 @@ const KOFI_URL = 'https://ko-fi.com/U1D02BMLEE';
 const FAVS_KEY = 'granada_mueve_favoritos_v1';
 const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
 const THEME_KEY = 'granada_mueve_tema_v1';
-const ROUTES_VIS_KEY = 'granada_mueve_rutas_v2';
 const PRESET_FAV_LABELS = ['Casa', 'Trabajo', 'Uni'] as const;
 
 // Los únicos 3 colores cromáticos permitidos en toda la aplicación
@@ -179,6 +180,10 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
       return `<svg ${base}><path d="M17 8h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"/><path d="M10 14.5s-2.2-1.3-2.2-2.8a1.3 1.3 0 0 1 2.2-.9 1.3 1.3 0 0 1 2.2.9c0 1.5-2.2 2.8-2.2 2.8Z"/></svg>`;
     case 'arrow-left':
       return `<svg ${base}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>`;
+    case 'clock':
+      return `<svg ${base}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    case 'swap':
+      return `<svg ${base}><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>`;
     default:
       return '';
   }
@@ -317,7 +322,7 @@ function buildAppShell(): string {
                 id="btn-open-quick-modal"
                 type="button"
                 aria-label="Abrir buscador y selector rápido"
-                class="pointer-events-auto min-h-[44px] max-w-[calc(100%-154px)] sm:max-w-md px-3.5 inline-flex items-center gap-2.5 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                class="pointer-events-auto min-h-[44px] min-w-0 max-w-md px-3.5 inline-flex items-center gap-2.5 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
               >
                 <span class="text-neutral-500 dark:text-neutral-400">${svgIcon('search', 'w-4 h-4')}</span>
                 <span id="quick-selector-label" class="text-[13.5px] sm:text-sm font-semibold truncate">Granada · Red de transporte</span>
@@ -325,16 +330,6 @@ function buildAppShell(): string {
               </button>
 
               <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
-                <button
-                  id="btn-toggle-routes"
-                  type="button"
-                  aria-pressed="false"
-                  aria-label="Mostrar u ocultar líneas de rutas en el mapa"
-                  title="Mostrar u ocultar trazado de rutas"
-                  class="h-11 w-11 rounded-xl flex items-center justify-center backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition cursor-pointer"
-                >
-                  ${svgIcon('routes', 'w-5 h-5')}
-                </button>
                 <button
                   id="btn-locate"
                   type="button"
@@ -794,6 +789,9 @@ async function bootstrap() {
     selectedStop: null,
     selectedRoute: null,
     selectedRouteDir: 0,
+    routeTripStartKey: null,
+    routeTripEndKey: null,
+    routeTripPickTarget: null,
     arrivals: null,
     arrivalsLoading: false,
     lineVehicles: [],
@@ -806,7 +804,6 @@ async function bootstrap() {
     locationError: null,
     sheetSnap: 'peek',
     darkTheme: initialDark,
-    showGlobalRoutes: localStorage.getItem(ROUTES_VIS_KEY) === 'true',
   };
 
   const toastEl = document.getElementById('app-toast') as HTMLElement;
@@ -882,7 +879,6 @@ async function bootstrap() {
   const panelBody = document.getElementById('panel-body') as HTMLElement;
   const searchInput = document.getElementById('search-input') as HTMLInputElement;
   const searchClear = document.getElementById('search-clear') as HTMLButtonElement;
-  const toggleRoutesBtn = document.getElementById('btn-toggle-routes') as HTMLButtonElement;
   const quickModal = document.getElementById('quick-modal') as HTMLElement;
   const quickModalSearch = document.getElementById('quick-modal-search') as HTMLInputElement;
   const quickModalBody = document.getElementById('quick-modal-body') as HTMLElement;
@@ -922,6 +918,10 @@ async function bootstrap() {
     document.getElementById('map-scale'),
     {
       onSelectStop: (stop) => {
+        if (state.selectedRoute && state.routeTripPickTarget) {
+          pickRouteTripStop(stopKey(stop));
+          return;
+        }
         void selectStop(stop);
       },
       onMapInteract: () => {
@@ -948,26 +948,6 @@ async function bootstrap() {
   };
 
   applyTheme(state.darkTheme);
-
-  const syncGlobalRoutesButton = (show: boolean) => {
-    state.showGlobalRoutes = show;
-    map.setShowGlobalRoutes(show);
-    toggleRoutesBtn.setAttribute('aria-pressed', String(show));
-    toggleRoutesBtn.title = show ? 'Ocultar trazado de rutas' : 'Mostrar trazado de rutas';
-    if (show) {
-      toggleRoutesBtn.className =
-        'h-11 w-11 rounded-xl flex items-center justify-center backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition cursor-pointer bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
-    } else {
-      toggleRoutesBtn.className =
-        'h-11 w-11 rounded-xl flex items-center justify-center backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition cursor-pointer bg-white/92 dark:bg-[#171717]/92 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c]';
-    }
-    try {
-      localStorage.setItem(ROUTES_VIS_KEY, String(show));
-    } catch {
-      // ignorar
-    }
-  };
-  syncGlobalRoutesButton(state.showGlobalRoutes);
 
   // Gestos táctiles reales de arrastre para el Bottom Sheet móvil
   let sheetDragging = false;
@@ -1098,10 +1078,104 @@ async function bootstrap() {
     }
   };
 
+  const syncRouteMapOverlay = () => {
+    if (!state.selectedRoute) return;
+    const directions = buildOrderedDirections(state.selectedRoute, state.stops);
+    const activeDirIdx = Math.min(state.selectedRouteDir, Math.max(0, directions.length - 1));
+    const currentDir = directions[activeDirIdx];
+    if (!currentDir) {
+      map.setRouteTripOverlay(activeDirIdx, null, null, []);
+      return;
+    }
+    const startStop = state.routeTripStartKey
+      ? currentDir.stops.find((s) => stopKey(s) === state.routeTripStartKey) ?? null
+      : null;
+    const endStop = state.routeTripEndKey
+      ? currentDir.stops.find((s) => stopKey(s) === state.routeTripEndKey) ?? null
+      : null;
+    const segmentPts =
+      startStop && endStop && stopKey(startStop) !== stopKey(endStop)
+        ? extractPolylineSegment(currentDir.polyline, startStop, endStop)
+        : [];
+    map.setRouteTripOverlay(activeDirIdx, startStop, endStop, segmentPts);
+  };
+
+  const normalizeTripOrder = () => {
+    if (!state.selectedRoute || !state.routeTripStartKey || !state.routeTripEndKey) return;
+    const directions = buildOrderedDirections(state.selectedRoute, state.stops);
+    const activeIdx = Math.min(state.selectedRouteDir, Math.max(0, directions.length - 1));
+    const curDir = directions[activeIdx];
+    if (!curDir) return;
+    const startIdx = curDir.stops.findIndex((s) => stopKey(s) === state.routeTripStartKey);
+    const endIdx = curDir.stops.findIndex((s) => stopKey(s) === state.routeTripEndKey);
+    if (startIdx >= 0 && endIdx >= 0 && endIdx < startIdx) {
+      const altDir = directions.find((d, idx) => {
+        if (idx === activeIdx) return false;
+        const a = d.stops.findIndex((s) => stopKey(s) === state.routeTripStartKey);
+        const b = d.stops.findIndex((s) => stopKey(s) === state.routeTripEndKey);
+        return a >= 0 && b >= 0 && a < b;
+      });
+      if (altDir) {
+        state.selectedRouteDir = altDir.index;
+        showToast(`Sentido cambiado a ${altDir.label}`);
+      } else {
+        const prevStart = state.routeTripStartKey;
+        state.routeTripStartKey = state.routeTripEndKey;
+        state.routeTripEndKey = prevStart;
+        showToast('Paradas ordenadas según el sentido de la línea');
+      }
+    }
+  };
+
+  const pickRouteTripStop = (key: string) => {
+    if (!state.selectedRoute || !state.routeTripPickTarget) return;
+    const target = state.routeTripPickTarget;
+    if (
+      (target === 'start' && key === state.routeTripEndKey) ||
+      (target === 'end' && key === state.routeTripStartKey)
+    ) {
+      showToast('Elige dos paradas distintas');
+      return;
+    }
+
+    const directions = buildOrderedDirections(state.selectedRoute, state.stops);
+    const activeIdx = Math.min(state.selectedRouteDir, Math.max(0, directions.length - 1));
+    const curDir = directions[activeIdx];
+    if (curDir && !curDir.stops.some((s) => stopKey(s) === key)) {
+      const otherDir = directions.find((d) => d.stops.some((s) => stopKey(s) === key));
+      if (otherDir) {
+        state.selectedRouteDir = otherDir.index;
+      }
+    }
+
+    if (target === 'start') {
+      state.routeTripStartKey = key;
+      state.routeTripPickTarget = state.routeTripEndKey ? null : 'end';
+    } else {
+      state.routeTripEndKey = key;
+      state.routeTripPickTarget = null;
+    }
+
+    normalizeTripOrder();
+    syncRouteMapOverlay();
+
+    const finishedBoth = Boolean(state.routeTripStartKey && state.routeTripEndKey && !state.routeTripPickTarget);
+    const prevScroll = panelBody.scrollTop;
+    renderPanel();
+    if (finishedBoth) {
+      panelBody.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      panelBody.scrollTop = prevScroll;
+    }
+  };
+
   const selectStop = async (stop: Stop) => {
     stopAutoRefresh();
     state.selectedStop = stop;
     state.selectedRoute = null;
+    state.routeTripStartKey = null;
+    state.routeTripEndKey = null;
+    state.routeTripPickTarget = null;
     state.arrivals = null;
     state.arrivalsLoading = true;
     syncUrlAndTitle();
@@ -1122,13 +1196,20 @@ async function bootstrap() {
     stopAutoRefresh();
     state.selectedRoute = route;
     state.selectedRouteDir = 0;
+    state.routeTripStartKey = null;
+    state.routeTripEndKey = null;
+    state.routeTripPickTarget = null;
     state.selectedStop = null;
     state.arrivals = null;
     state.lineVehicles = [];
     syncUrlAndTitle();
     applySheetSnap('half');
     map.setSelectedStop(null, false);
-    map.setSelectedRoute(route, true, getMobileBottomClearance());
+
+    const directions = buildOrderedDirections(route, state.stops);
+    const fallbackPolyline = route.shapes.length === 0 ? (directions[0]?.polyline ?? []) : [];
+    map.setSelectedRoute(route, true, getMobileBottomClearance(), fallbackPolyline);
+    syncRouteMapOverlay();
     renderPanel();
 
     if (route.mode === 'interurbano') {
@@ -1154,6 +1235,9 @@ async function bootstrap() {
     state.selectedStop = null;
     state.selectedRoute = null;
     state.selectedRouteDir = 0;
+    state.routeTripStartKey = null;
+    state.routeTripEndKey = null;
+    state.routeTripPickTarget = null;
     state.arrivals = null;
     state.lineVehicles = [];
     syncUrlAndTitle();
@@ -1791,6 +1875,31 @@ async function bootstrap() {
       (s) => s.mode === route.mode && s.lines.includes(route.id)
     ).length;
 
+    const startIdx = state.routeTripStartKey
+      ? orderedStops.findIndex((s) => stopKey(s) === state.routeTripStartKey)
+      : -1;
+    const endIdx = state.routeTripEndKey
+      ? orderedStops.findIndex((s) => stopKey(s) === state.routeTripEndKey)
+      : -1;
+    const startStop = startIdx >= 0 ? orderedStops[startIdx] : null;
+    const endStop = endIdx >= 0 ? orderedStops[endIdx] : null;
+    const tripEstimate =
+      startStop && endStop && startIdx !== endIdx && currentDir
+        ? estimateRouteTrip(
+            route.mode,
+            currentDir.alongMeters[startIdx] ?? 0,
+            currentDir.alongMeters[endIdx] ?? 0,
+            startIdx,
+            endIdx,
+            currentDir.hasShape,
+            startStop,
+            endStop
+          )
+        : null;
+
+    const minTripIdx = startIdx >= 0 && endIdx >= 0 ? Math.min(startIdx, endIdx) : -1;
+    const maxTripIdx = startIdx >= 0 && endIdx >= 0 ? Math.max(startIdx, endIdx) : -1;
+
     const rKey = routeKey(route);
     const shareUrl = buildShareLink('linea', rKey);
     const waHref = buildWhatsAppShareHref(
@@ -1871,6 +1980,140 @@ async function bootstrap() {
         }
 
         ${
+          orderedStops.length >= 2
+            ? `
+          <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-3.5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-neutral-500 dark:text-neutral-400">${svgIcon('clock', 'w-4 h-4')}</span>
+                <span class="text-xs font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-200 truncate">Calcular tramo en línea</span>
+              </div>
+              ${
+                startStop || endStop
+                  ? `
+                <button
+                  id="btn-clear-trip-stops"
+                  type="button"
+                  class="min-h-[44px] px-2.5 rounded-xl text-xs font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 active:scale-[0.98] ui-transition cursor-pointer shrink-0"
+                >
+                  Limpiar
+                </button>
+              `
+                  : ''
+              }
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                id="btn-pick-trip-start"
+                type="button"
+                aria-pressed="${state.routeTripPickTarget === 'start'}"
+                class="min-h-[44px] px-3 py-2 rounded-xl border text-left flex flex-col justify-center active:scale-[0.98] ui-transition cursor-pointer ${
+                  state.routeTripPickTarget === 'start'
+                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                    : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                }"
+              >
+                <span class="text-[10px] font-semibold uppercase tracking-wider ${
+                  state.routeTripPickTarget === 'start'
+                    ? 'text-neutral-300 dark:text-neutral-600'
+                    : 'text-neutral-500 dark:text-neutral-400'
+                }">Parada inicial</span>
+                <span class="text-xs font-semibold truncate w-full">${
+                  startStop ? `#${startIdx + 1} · ${escapeHtml(startStop.name)}` : 'Seleccionar parada'
+                }</span>
+              </button>
+
+              <button
+                id="btn-pick-trip-end"
+                type="button"
+                aria-pressed="${state.routeTripPickTarget === 'end'}"
+                class="min-h-[44px] px-3 py-2 rounded-xl border text-left flex flex-col justify-center active:scale-[0.98] ui-transition cursor-pointer ${
+                  state.routeTripPickTarget === 'end'
+                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                    : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                }"
+              >
+                <span class="text-[10px] font-semibold uppercase tracking-wider ${
+                  state.routeTripPickTarget === 'end'
+                    ? 'text-neutral-300 dark:text-neutral-600'
+                    : 'text-neutral-500 dark:text-neutral-400'
+                }">Parada final</span>
+                <span class="text-xs font-semibold truncate w-full">${
+                  endStop ? `#${endIdx + 1} · ${escapeHtml(endStop.name)}` : 'Seleccionar parada'
+                }</span>
+              </button>
+            </div>
+
+            ${
+              state.routeTripPickTarget
+                ? `
+              <div class="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 px-3 py-2">
+                <span class="text-xs font-medium text-neutral-700 dark:text-neutral-200">
+                  Pulsa una parada de la lista para marcarla como <strong class="text-neutral-950 dark:text-white">${
+                    state.routeTripPickTarget === 'start' ? 'parada inicial' : 'parada final'
+                  }</strong>.
+                </span>
+                <button
+                  id="btn-cancel-trip-pick"
+                  type="button"
+                  class="min-h-[44px] px-2.5 rounded-xl text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            `
+                : ''
+            }
+
+            ${
+              tripEstimate && startStop && endStop
+                ? `
+              <div class="rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-3 space-y-2.5">
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <div class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Paradas entre medias</div>
+                    <div class="mt-0.5 text-lg font-extrabold font-mono-num text-neutral-950 dark:text-white">
+                      ${tripEstimate.intermediateStops} ${tripEstimate.intermediateStops === 1 ? 'parada' : 'paradas'}
+                    </div>
+                    <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                      ${tripEstimate.hops} ${tripEstimate.hops === 1 ? 'tramo' : 'tramos'} · #${startIdx + 1} → #${endIdx + 1}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Tiempo estimado</div>
+                    <div class="mt-0.5 text-lg font-extrabold font-mono-num text-neutral-950 dark:text-white">
+                      ~${tripEstimate.estimatedMinutes} min
+                    </div>
+                    <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                      ${formatDistance(tripEstimate.distanceMeters)} aprox.
+                    </div>
+                  </div>
+                </div>
+                <div class="pt-2 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+                  <span class="text-xs text-neutral-600 dark:text-neutral-300 truncate">
+                    ${escapeHtml(startStop.name)} → ${escapeHtml(endStop.name)}
+                  </span>
+                  <button
+                    id="btn-swap-trip-stops"
+                    type="button"
+                    aria-label="Intercambiar parada inicial y final"
+                    class="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+                  >
+                    ${svgIcon('swap', 'w-3.5 h-3.5')}
+                    <span>Invertir</span>
+                  </button>
+                </div>
+              </div>
+            `
+                : ''
+            }
+          </div>
+        `
+            : ''
+        }
+
+        ${
           currentDir?.subtitle
             ? `<p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${escapeHtml(currentDir.subtitle)}</p>`
             : ''
@@ -1882,12 +2125,22 @@ async function bootstrap() {
               ? orderedStops
                   .map((s, idx) => {
                     const isEndpoint = idx === 0 || idx === orderedStops.length - 1;
+                    const sKey = stopKey(s);
+                    const isTripStart = sKey === state.routeTripStartKey;
+                    const isTripEnd = sKey === state.routeTripEndKey;
+                    const isBetweenTrip = minTripIdx >= 0 && idx > minTripIdx && idx < maxTripIdx;
                     const munStr = s.municipality ? ` · ${s.municipality}` : '';
+                    const rowBg =
+                      isTripStart || isTripEnd
+                        ? 'bg-neutral-100/90 dark:bg-[#1c1c1c]'
+                        : isBetweenTrip
+                          ? 'bg-neutral-50/70 dark:bg-[#141414]'
+                          : '';
                     return `
                       <button
                         type="button"
-                        data-stop-key="${escapeHtml(stopKey(s))}"
-                        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                        data-stop-key="${escapeHtml(sKey)}"
+                        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left ${rowBg} hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
                       >
                         <div class="flex items-center gap-3 min-w-0 flex-1">
                           <span
@@ -1895,16 +2148,31 @@ async function bootstrap() {
                             style="background-color:${isEndpoint ? accent : 'transparent'};color:${isEndpoint ? (route.mode === 'metro' ? '#0a0a0a' : '#ffffff') : 'inherit'};border:2px solid ${accent}"
                           >${idx + 1}</span>
                           <div class="min-w-0 flex-1">
-                            <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(s.name)}</div>
+                            <div class="flex items-center gap-2 min-w-0">
+                              <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(s.name)}</span>
+                              ${
+                                isTripStart
+                                  ? `<span class="px-1.5 py-0.5 rounded-md bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-[10px] font-bold shrink-0">Inicio</span>`
+                                  : isTripEnd
+                                    ? `<span class="px-1.5 py-0.5 rounded-md bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-[10px] font-bold shrink-0">Fin</span>`
+                                    : ''
+                              }
+                            </div>
                             <div class="text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">Cód. ${escapeHtml(s.code)}${escapeHtml(munStr)}</div>
                           </div>
                         </div>
-                        <span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+                        ${
+                          state.routeTripPickTarget
+                            ? `<span class="text-xs font-semibold text-neutral-950 dark:text-white shrink-0">${
+                                state.routeTripPickTarget === 'start' ? 'Marcar inicio' : 'Marcar fin'
+                              }</span>`
+                            : `<span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>`
+                        }
                       </button>
                     `;
                   })
                   .join('')
-              : `<p class="py-4 px-4 text-xs font-medium text-neutral-500 dark:text-neutral-400">Consulta las paradas directamente sobre el trazado en el mapa.</p>`
+              : `<p class="py-4 px-4 text-xs font-medium text-neutral-500 dark:text-neutral-400">Sin paradas registradas para esta línea.</p>`
           }
         </div>
       </div>
@@ -2237,6 +2505,12 @@ async function bootstrap() {
       el.addEventListener('click', () => {
         const key = el.dataset.stopKey;
         if (!key) return;
+
+        if (state.selectedRoute && state.routeTripPickTarget) {
+          pickRouteTripStop(key);
+          return;
+        }
+
         const stop = state.stopsByKey.get(key);
         if (stop) void selectStop(stop);
       });
@@ -2259,10 +2533,66 @@ async function bootstrap() {
       void loadFavoritePreviews(true);
     });
 
+    document.getElementById('btn-pick-trip-start')?.addEventListener('click', () => {
+      state.routeTripPickTarget = state.routeTripPickTarget === 'start' ? null : 'start';
+      const prevScroll = panelBody.scrollTop;
+      renderPanel();
+      panelBody.scrollTop = prevScroll;
+    });
+
+    document.getElementById('btn-pick-trip-end')?.addEventListener('click', () => {
+      state.routeTripPickTarget = state.routeTripPickTarget === 'end' ? null : 'end';
+      const prevScroll = panelBody.scrollTop;
+      renderPanel();
+      panelBody.scrollTop = prevScroll;
+    });
+
+    document.getElementById('btn-cancel-trip-pick')?.addEventListener('click', () => {
+      state.routeTripPickTarget = null;
+      const prevScroll = panelBody.scrollTop;
+      renderPanel();
+      panelBody.scrollTop = prevScroll;
+    });
+
+    document.getElementById('btn-clear-trip-stops')?.addEventListener('click', () => {
+      state.routeTripStartKey = null;
+      state.routeTripEndKey = null;
+      state.routeTripPickTarget = null;
+      syncRouteMapOverlay();
+      renderPanel();
+    });
+
+    document.getElementById('btn-swap-trip-stops')?.addEventListener('click', () => {
+      if (!state.routeTripStartKey || !state.routeTripEndKey || !state.selectedRoute) return;
+      const oldStart = state.routeTripStartKey;
+      const oldEnd = state.routeTripEndKey;
+      state.routeTripStartKey = oldEnd;
+      state.routeTripEndKey = oldStart;
+
+      const directions = buildOrderedDirections(state.selectedRoute, state.stops);
+      const activeIdx = Math.min(state.selectedRouteDir, Math.max(0, directions.length - 1));
+      const altDir = directions.find((d, idx) => {
+        if (idx === activeIdx) return false;
+        const a = d.stops.findIndex((s) => stopKey(s) === state.routeTripStartKey);
+        const b = d.stops.findIndex((s) => stopKey(s) === state.routeTripEndKey);
+        return a >= 0 && b >= 0 && a < b;
+      });
+      if (altDir) {
+        state.selectedRouteDir = altDir.index;
+        showToast(`Sentido cambiado a ${altDir.label}`);
+      }
+      syncRouteMapOverlay();
+      renderPanel();
+    });
+
     panelBody.querySelectorAll<HTMLButtonElement>('.route-dir-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const dir = Number(btn.dataset.routeDir || '0');
         state.selectedRouteDir = dir;
+        state.routeTripStartKey = null;
+        state.routeTripEndKey = null;
+        state.routeTripPickTarget = null;
+        syncRouteMapOverlay();
         renderPanel();
       });
     });
@@ -2394,6 +2724,10 @@ async function bootstrap() {
         state.tab = 'explorar';
         state.selectedStop = null;
         state.selectedRoute = null;
+        state.routeTripStartKey = null;
+        state.routeTripEndKey = null;
+        state.routeTripPickTarget = null;
+        map.setSelectedRoute(null, false);
         applySheetSnap('half');
         map.setUserLocation(
           pos.coords.latitude,
@@ -2455,6 +2789,9 @@ async function bootstrap() {
       state.selectedStop = null;
       state.selectedRoute = null;
       state.selectedRouteDir = 0;
+      state.routeTripStartKey = null;
+      state.routeTripEndKey = null;
+      state.routeTripPickTarget = null;
       stopAutoRefresh();
       syncUrlAndTitle();
       map.setSelectedStop(null, false);
@@ -2500,6 +2837,11 @@ async function bootstrap() {
     if (hasQuery) {
       state.selectedStop = null;
       state.selectedRoute = null;
+      state.routeTripStartKey = null;
+      state.routeTripEndKey = null;
+      state.routeTripPickTarget = null;
+      map.setSelectedRoute(null, false);
+      map.setSelectedStop(null, false);
       if (isMobile() && state.sheetSnap === 'peek') {
         applySheetSnap('half');
       }
@@ -2514,10 +2856,6 @@ async function bootstrap() {
     searchClear.classList.remove('flex');
     renderPanel();
     searchInput.focus();
-  });
-
-  toggleRoutesBtn.addEventListener('click', () => {
-    syncGlobalRoutesButton(!state.showGlobalRoutes);
   });
 
   document.getElementById('btn-locate')?.addEventListener('click', requestUserLocation);

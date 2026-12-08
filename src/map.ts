@@ -59,10 +59,14 @@ export class GranadaTransitMap {
   private visibleModes = new Set<TransitMode>(['urbano', 'interurbano', 'metro']);
   private selectedStop: Stop | null = null;
   private selectedRoute: Route | null = null;
+  private selectedRouteDir = 0;
+  private fallbackRouteShapePts: Array<[number, number]> = [];
+  private routeTripStart: Stop | null = null;
+  private routeTripEnd: Stop | null = null;
+  private routeTripSegmentPts: Array<[number, number]> = [];
   private vehicles: VehicleItem[] = [];
   private userLocation: { lat: number; lon: number } | null = null;
   private darkTheme = false;
-  private showGlobalRoutes = false;
 
   // Cámara Web Mercator
   private centerLon = GRANADA_CENTER_LON;
@@ -156,16 +160,6 @@ export class GranadaTransitMap {
     this.requestRender();
   }
 
-  public setShowGlobalRoutes(show: boolean) {
-    if (this.showGlobalRoutes === show) return;
-    this.showGlobalRoutes = show;
-    this.requestRender();
-  }
-
-  public getShowGlobalRoutes(): boolean {
-    return this.showGlobalRoutes;
-  }
-
   public setSelectedStop(stop: Stop | null, fly = true, bottomClearancePx = 0) {
     this.selectedStop = stop;
     if (stop && fly) {
@@ -183,15 +177,33 @@ export class GranadaTransitMap {
     }
   }
 
-  public setSelectedRoute(route: Route | null, fit = true, bottomClearancePx = 0) {
+  public setSelectedRoute(
+    route: Route | null,
+    fit = true,
+    bottomClearancePx = 0,
+    fallbackPolyline: [number, number][] = []
+  ) {
     this.selectedRoute = route;
-    if (route && fit && route.shapes.length > 0) {
+    this.selectedRouteDir = 0;
+    this.routeTripStart = null;
+    this.routeTripEnd = null;
+    this.routeTripSegmentPts = [];
+    this.fallbackRouteShapePts = fallbackPolyline.map(([lat, lon]) => [lonToWorldX(lon), latToWorldY(lat)]);
+
+    if (route && fit) {
       let minLat = 90;
       let maxLat = -90;
       let minLon = 180;
       let maxLon = -180;
-      for (const sh of route.shapes) {
-        for (const [lat, lon] of sh.points) {
+      const pointGroups =
+        route.shapes.length > 0
+          ? route.shapes.map((sh) => sh.points)
+          : fallbackPolyline.length > 0
+            ? [fallbackPolyline]
+            : [];
+
+      for (const pts of pointGroups) {
+        for (const [lat, lon] of pts) {
           if (lat < minLat) minLat = lat;
           if (lat > maxLat) maxLat = lat;
           if (lon < minLon) minLon = lon;
@@ -217,6 +229,19 @@ export class GranadaTransitMap {
         return;
       }
     }
+    this.requestRender();
+  }
+
+  public setRouteTripOverlay(
+    dirIndex: number,
+    start: Stop | null,
+    end: Stop | null,
+    segmentPolyline: [number, number][] = []
+  ) {
+    this.selectedRouteDir = dirIndex;
+    this.routeTripStart = start;
+    this.routeTripEnd = end;
+    this.routeTripSegmentPts = segmentPolyline.map(([lat, lon]) => [lonToWorldX(lon), latToWorldY(lat)]);
     this.requestRender();
   }
 
@@ -774,18 +799,19 @@ export class GranadaTransitMap {
   }
 
   private isStopVisible(stop: Stop): boolean {
-    const hasSelectedRoute = this.selectedRoute !== null;
+    if (this.selectedRoute !== null) {
+      return this.selectedRoute.mode === stop.mode && stop.lines.includes(this.selectedRoute.id);
+    }
+
     const isSelectedStop = this.selectedStop?.id === stop.id && this.selectedStop?.mode === stop.mode;
     const isHovered = this.hoveredStop?.id === stop.id && this.hoveredStop?.mode === stop.mode;
-    const isOnSelectedRoute =
-      hasSelectedRoute && this.selectedRoute!.mode === stop.mode && stop.lines.includes(this.selectedRoute!.id);
 
-    if (isSelectedStop || isHovered || isOnSelectedRoute) return true;
+    if (isSelectedStop || isHovered) return true;
     if (!this.visibleModes.has(stop.mode)) return false;
 
-    const showUrbanStops = this.zoom >= 11.7 || hasSelectedRoute;
-    const showInterStops = this.zoom >= 12.1 || hasSelectedRoute;
-    const showMetroStops = this.zoom >= 9.8 || hasSelectedRoute;
+    const showUrbanStops = this.zoom >= 11.7;
+    const showInterStops = this.zoom >= 12.1;
+    const showMetroStops = this.zoom >= 9.8;
 
     if (stop.mode === 'urbano') return showUrbanStops;
     if (stop.mode === 'interurbano') return showInterStops;
@@ -873,81 +899,132 @@ export class GranadaTransitMap {
     const labelText = this.darkTheme ? '#fafafa' : '#0a0a0a';
     const labelStroke = this.darkTheme ? 'rgba(255, 255, 255, 0.16)' : 'rgba(10, 10, 10, 0.14)';
 
-    // Trazados de líneas de Granada
+    // Trazado exclusivo de la línea seleccionada (el resto de rutas y las demás paradas se ocultan)
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const hasSelectedRoute = this.selectedRoute !== null;
 
-    if (this.showGlobalRoutes || hasSelectedRoute) {
-      for (const item of this.projectedRoutes) {
-        const { route, shapes } = item;
-        const isSelected =
-          hasSelectedRoute && this.selectedRoute!.id === route.id && this.selectedRoute!.mode === route.mode;
+    if (hasSelectedRoute && this.selectedRoute) {
+      const selectedItem = this.projectedRoutes.find(
+        (item) => item.route.id === this.selectedRoute!.id && item.route.mode === this.selectedRoute!.mode
+      );
+      const colorHex = this.getModeColor(this.selectedRoute.mode);
+      const hasTripSegment = this.routeTripSegmentPts.length >= 2;
+      const haloStroke = this.darkTheme ? '#0f0f0f' : '#ffffff';
 
-        if (!isSelected) {
-          if (!this.showGlobalRoutes || !this.visibleModes.has(route.mode)) continue;
+      const drawPolyline = (
+        pts: Array<[number, number]>,
+        width: number,
+        alpha: number,
+        dashed: boolean,
+        withHalo: boolean
+      ) => {
+        if (pts.length < 2) return;
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const [x, y] = this.worldToScreen(pts[i][0], pts[i][1]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
         }
-
-        const baseOpacity = hasSelectedRoute
-          ? isSelected
-            ? 0.96
-            : 0.14
-          : route.mode === 'metro'
-            ? 0.88
-            : route.mode === 'urbano'
-              ? 0.62
-              : 0.46;
-        const baseWidth = isSelected
-          ? 4.2
-          : route.mode === 'metro'
-            ? Math.max(2.6, Math.min(3.8, (this.zoom - 9.5) * 0.72))
-            : route.mode === 'urbano'
-              ? 1.85
-              : 1.55;
-
-        const colorHex = this.getModeColor(route.mode);
-
-        for (const sh of shapes) {
-          if (sh.pts.length < 2) continue;
-          const isReverseSelected = isSelected && shapes.length > 1 && sh.direction === 1;
-
-          ctx.beginPath();
-          for (let i = 0; i < sh.pts.length; i++) {
-            const [x, y] = this.worldToScreen(sh.pts[i][0], sh.pts[i][1]);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-
-          ctx.setLineDash(isReverseSelected ? [8, 6] : []);
-
-          if (isSelected) {
-            ctx.strokeStyle = this.darkTheme ? '#0f0f0f' : '#ffffff';
-            ctx.globalAlpha = 0.88;
-            ctx.lineWidth = baseWidth + 2.6;
-            ctx.stroke();
-          }
-
-          ctx.strokeStyle = colorHex;
-          ctx.globalAlpha = isReverseSelected ? 0.82 : baseOpacity;
-          ctx.lineWidth = baseWidth;
+        ctx.setLineDash(dashed ? [12, 8] : []);
+        if (withHalo) {
+          ctx.strokeStyle = haloStroke;
+          ctx.globalAlpha = Math.min(0.92, alpha);
+          ctx.lineWidth = width + 3.0;
           ctx.stroke();
         }
+        ctx.strokeStyle = colorHex;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      };
+
+      const shapes = selectedItem?.shapes ?? [];
+      const activeIdx = shapes.length > 0 ? Math.min(this.selectedRouteDir, Math.max(0, shapes.length - 1)) : 0;
+      const isReturnIdx = (idx: number) =>
+        shapes.length > 1 && (shapes[idx].direction === 1 || idx === 1);
+
+      if (shapes.length > 0) {
+        // Dibujar primero la dirección inactiva y encima la activa (Vuelta siempre discontinua, gruesa y visible)
+        for (let idx = 0; idx < shapes.length; idx++) {
+          if (idx === activeIdx) continue;
+          const isReturn = isReturnIdx(idx);
+          drawPolyline(
+            shapes[idx].pts,
+            isReturn ? 4.6 : 4.0,
+            hasTripSegment ? 0.45 : isReturn ? 0.86 : 0.72,
+            isReturn,
+            true
+          );
+        }
+        const activeShape = shapes[activeIdx];
+        if (activeShape) {
+          const isReturn = isReturnIdx(activeIdx);
+          drawPolyline(
+            activeShape.pts,
+            isReturn ? 5.2 : 4.8,
+            hasTripSegment ? 0.45 : 0.96,
+            isReturn,
+            true
+          );
+        }
+      } else if (this.fallbackRouteShapePts.length >= 2) {
+        drawPolyline(
+          this.fallbackRouteShapePts,
+          hasTripSegment ? 3.8 : 4.6,
+          hasTripSegment ? 0.45 : 0.94,
+          false,
+          true
+        );
       }
+
+      if (hasTripSegment) {
+        const activeIsReturn = shapes.length > 1 && isReturnIdx(activeIdx);
+        drawPolyline(this.routeTripSegmentPts, 6.0, 0.98, activeIsReturn, true);
+      }
+
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
 
-    // Paradas
+    // Paradas (en vista de línea: únicamente las paradas de esa línea seleccionada)
     const placedLabels: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    const epBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+
+    if (hasSelectedRoute) {
+      // Reservar primero el espacio de etiquetas de Inicio / Fin para evitar solapes
+      const tripEndpoints: Array<{ stop: Stop; tag: string }> = [];
+      if (this.routeTripStart) tripEndpoints.push({ stop: this.routeTripStart, tag: 'Inicio' });
+      if (this.routeTripEnd) tripEndpoints.push({ stop: this.routeTripEnd, tag: 'Fin' });
+
+      ctx.font = '700 11px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
+      for (const ep of tripEndpoints) {
+        const [x, y] = this.latLonToScreen(ep.stop.lat, ep.stop.lon);
+        const label = `${ep.tag} · ${ep.stop.name}`;
+        const tw = ctx.measureText(label).width + 14;
+        let ly = y - 24;
+        let box = { x1: x - tw / 2, y1: ly - 11, x2: x + tw / 2, y2: ly + 11 };
+        if (epBoxes.some((b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2))) {
+          ly = y + 24;
+          box = { x1: x - tw / 2, y1: ly - 11, x2: x + tw / 2, y2: ly + 11 };
+        }
+        epBoxes.push(box);
+        placedLabels.push(box);
+      }
+    }
 
     for (const item of this.projectedStops) {
       const { stop, wx, wy } = item;
       if (!this.isStopVisible(stop)) continue;
 
+      const isTripEndpoint =
+        hasSelectedRoute &&
+        ((this.routeTripStart?.id === stop.id && this.routeTripStart?.mode === stop.mode) ||
+          (this.routeTripEnd?.id === stop.id && this.routeTripEnd?.mode === stop.mode));
+      if (isTripEndpoint) continue;
+
       const isSelectedStop = this.selectedStop?.id === stop.id && this.selectedStop?.mode === stop.mode;
       const isHovered = this.hoveredStop?.id === stop.id && this.hoveredStop?.mode === stop.mode;
-      const isOnSelectedRoute =
-        hasSelectedRoute && this.selectedRoute!.mode === stop.mode && stop.lines.includes(this.selectedRoute!.id);
 
       const [x, y] = this.worldToScreen(wx, wy);
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
@@ -957,11 +1034,11 @@ export class GranadaTransitMap {
       const baseR =
         stop.mode === 'metro'
           ? Math.max(7.6, Math.min(11.8, (this.zoom - 9.2) * 1.6))
-          : isOnSelectedRoute
-            ? 9.2
+          : hasSelectedRoute
+            ? 7.8
             : Math.max(6.2, Math.min(10.2, (this.zoom - 10.6) * 1.5));
 
-      ctx.globalAlpha = hasSelectedRoute && !isOnSelectedRoute && !isSelectedStop && !isHovered ? 0.25 : 1;
+      ctx.globalAlpha = 1;
 
       if (isSelectedStop) {
         ctx.beginPath();
@@ -993,7 +1070,7 @@ export class GranadaTransitMap {
         isSelectedStop ||
         isHovered ||
         (stop.mode === 'metro' && this.zoom >= 13.5) ||
-        (isOnSelectedRoute && this.zoom >= 14.0) ||
+        (hasSelectedRoute && this.zoom >= 14.0) ||
         this.zoom >= 15.8;
 
       if (shouldDrawLabel) {
@@ -1024,6 +1101,54 @@ export class GranadaTransitMap {
           ctx.stroke();
           ctx.fillStyle = labelText;
           ctx.fillText(text, lx, ly);
+        }
+      }
+    }
+
+    if (hasSelectedRoute) {
+      // Marcadores destacados de parada inicial (A) y final (B)
+      const tripEndpoints: Array<{ stop: Stop; tag: string }> = [];
+      if (this.routeTripStart) tripEndpoints.push({ stop: this.routeTripStart, tag: 'Inicio' });
+      if (this.routeTripEnd) tripEndpoints.push({ stop: this.routeTripEnd, tag: 'Fin' });
+
+      for (let i = 0; i < tripEndpoints.length; i++) {
+        const ep = tripEndpoints[i];
+        const [x, y] = this.latLonToScreen(ep.stop.lat, ep.stop.lon);
+        if (x < -40 || y < -40 || x > w + 40 || y > h + 40) continue;
+
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.fillStyle = this.darkTheme ? 'rgba(255, 255, 255, 0.2)' : 'rgba(10, 10, 10, 0.14)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = this.darkTheme ? '#ffffff' : '#0a0a0a';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = this.darkTheme ? '#0f0f0f' : '#ffffff';
+        ctx.stroke();
+
+        ctx.fillStyle = this.darkTheme ? '#0a0a0a' : '#ffffff';
+        ctx.font = '700 9.5px "JetBrains Mono Variable", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ep.tag === 'Inicio' ? 'A' : 'B', x, y + 0.5);
+
+        ctx.font = '700 11px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
+        const label = `${ep.tag} · ${ep.stop.name}`;
+        const box = epBoxes[i];
+        if (box) {
+          const ly = (box.y1 + box.y2) / 2;
+          ctx.fillStyle = labelBg;
+          ctx.beginPath();
+          ctx.roundRect(box.x1, box.y1, box.x2 - box.x1, 22, 6);
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = labelStroke;
+          ctx.stroke();
+          ctx.fillStyle = labelText;
+          ctx.fillText(label, x, ly);
         }
       }
     }
