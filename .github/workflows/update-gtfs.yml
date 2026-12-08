@@ -60,13 +60,15 @@ jobs:
 
       - name: Comprobar y descargar GTFS actualizados desde NAP (Metro 1370, Urbano 1367, Interurbano 1365)
         id: nap-sync
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           NAP_API_KEY: ${{ secrets.NAP_API_KEY }}
         run: |
           FLAGS=""
+          if [ "${{ github.event_name }}" = "push" ]; then
+            FLAGS="$FLAGS --optional"
+          fi
           if [ "${{ inputs.force_gtfs }}" = "true" ]; then
-            FLAGS="--force"
+            FLAGS="$FLAGS --force"
           fi
           node scripts/fetch-nap-gtfs.mjs $FLAGS
 
@@ -92,6 +94,7 @@ jobs:
           git add gtfs/nap-state.json public/data/network.json public/data/schedules.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(gtfs): actualizar red y horarios de Granada desde NAP"
+            git pull --rebase || true
             git push
           fi
 
