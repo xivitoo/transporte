@@ -6,6 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+gtfs/**/nap-*.zip
 public/assets/aistudio/_C89A16A8-39AF-492D-BE7E-D54EF576E6E3__3f749655.png
 public/assets/aistudio/transporte_34912a88.jpg
 public/assets/aistudio/transporte_f33a96ac.png

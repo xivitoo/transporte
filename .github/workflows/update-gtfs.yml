@@ -6,18 +6,25 @@ on:
     paths:
       - 'gtfs/**'
       - 'scripts/process-gtfs.mjs'
+      - 'scripts/fetch-nap-gtfs.mjs'
       - 'src/**'
       - 'public/**'
       - 'index.html'
       - 'vite.config.ts'
       - '.github/workflows/update-gtfs.yml'
   workflow_dispatch:
+    inputs:
+      force_gtfs:
+        description: 'Forzar descarga y reprocesado completo de los GTFS desde NAP'
+        required: false
+        default: false
+        type: boolean
   schedule:
-    # Sincronización semanal opcional los lunes a las 04:00 UTC
+    # Comprobación semanal automática todos los lunes a las 04:00 UTC
     - cron: '0 4 * * 1'
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -28,6 +35,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.decision.outputs.should_deploy }}
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -49,18 +58,45 @@ jobs:
             npm install --no-audit --no-fund --legacy-peer-deps
           fi
 
-      - name: Cachear datos GTFS procesados
-        id: gtfs-cache
-        uses: actions/cache@v4
-        with:
-          path: public/data
-          key: gtfs-data-${{ hashFiles('gtfs/**', 'scripts/process-gtfs.mjs') }}
+      - name: Comprobar y descargar GTFS actualizados desde NAP (Metro 1370, Urbano 1367, Interurbano 1365)
+        id: nap-sync
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          NAP_API_KEY: ${{ secrets.NAP_API_KEY }}
+        run: |
+          FLAGS=""
+          if [ "${{ inputs.force_gtfs }}" = "true" ]; then
+            FLAGS="--force"
+          fi
+          node scripts/fetch-nap-gtfs.mjs $FLAGS
+
+      - name: Evaluar si es necesario recompilar y desplegar
+        id: decision
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ steps.nap-sync.outputs.updated }}" != "true" ]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Ningún GTFS de Granada ha cambiado en el NAP esta semana. Se omite el redespliegue."
+          else
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Procesar archivos GTFS (filtrando solo Granada)
-        if: steps.gtfs-cache.outputs.cache-hit != 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: steps.decision.outputs.should_deploy == 'true' && (steps.nap-sync.outputs.updated == 'true' || inputs.force_gtfs == true || contains(join(github.event.head_commit.modified, ' '), 'gtfs/') || contains(join(github.event.head_commit.added, ' '), 'gtfs/'))
         run: node scripts/process-gtfs.mjs
 
+      - name: Guardar datos GTFS actualizados en el repositorio
+        if: steps.decision.outputs.should_deploy == 'true' && (steps.nap-sync.outputs.updated == 'true' || inputs.force_gtfs == true)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gtfs/nap-state.json public/data/network.json public/data/schedules.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(gtfs): actualizar red y horarios de Granada desde NAP"
+            git push
+          fi
+
       - name: Compilar aplicación web y PWA
+        if: steps.decision.outputs.should_deploy == 'true'
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_CARTODB_API_KEY: ${{ secrets.VITE_CARTODB_API_KEY || vars.VITE_CARTODB_API_KEY }}
@@ -68,12 +104,14 @@ jobs:
         run: npm run build
 
       - name: Subir artefacto para GitHub Pages
+        if: steps.decision.outputs.should_deploy == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: './dist'
 
   deploy:
     needs: build
+    if: needs.build.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

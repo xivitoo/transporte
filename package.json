@@ -9,6 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "gtfs:build": "node scripts/process-gtfs.mjs",
+    "gtfs:fetch-nap": "node scripts/fetch-nap-gtfs.mjs",
+    "gtfs:update": "node scripts/fetch-nap-gtfs.mjs && node scripts/process-gtfs.mjs",
     "gtfs:sync-api": "node scripts/process-gtfs.mjs --sync-api",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
