@@ -81,13 +81,13 @@ async function startServer() {
   });
 
   const isProd = process.env.NODE_ENV === 'production';
-  const disableHmr = process.env.DISABLE_HMR === 'true';
+  const enableHmr = process.env.ENABLE_HMR === 'true';
   if (!isProd) {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: disableHmr ? false : { server: httpServer },
-        ws: disableHmr ? false : undefined,
+        hmr: enableHmr ? { server: httpServer } : false,
+        ws: enableHmr ? undefined : false,
       },
       appType: 'spa',
     });
