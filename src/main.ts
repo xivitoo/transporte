@@ -5,7 +5,25 @@ import { fetchLineVehicles, fetchStopArrivals, loadNetworkData } from './api';
 import { GranadaTransitMap } from './map';
 import { initOnlineStatus, initPWAInstall, initServiceWorker } from './pwa';
 import { buildOrderedDirections, estimateRouteTrip, extractPolylineSegment } from './routeOrder';
-import type { Route, Stop, StopArrivalsResult, TransitMode, VehicleItem } from './types';
+import {
+  buildTransitGraph,
+  geocodePlacesGranada,
+  reverseGeocodePoint,
+  searchOfflinePlaces,
+  solveFastestRoutes,
+  type PlaceSuggestion,
+  type TransitGraph,
+} from './tripPlanner';
+import type {
+  PlannedItinerary,
+  PlannedRideLeg,
+  PlannerPoint,
+  Route,
+  Stop,
+  StopArrivalsResult,
+  TransitMode,
+  VehicleItem,
+} from './types';
 
 type ActiveTab = 'explorar' | 'lineas' | 'favoritos';
 type ModeFilter = 'todos' | TransitMode;
@@ -45,6 +63,20 @@ interface AppState {
   locationError: string | null;
   sheetSnap: SheetSnap;
   darkTheme: boolean;
+  transitGraph: TransitGraph | null;
+  plannerOpen: boolean;
+  plannerOrigin: PlannerPoint | null;
+  plannerDest: PlannerPoint | null;
+  plannerOriginQuery: string;
+  plannerDestQuery: string;
+  plannerActiveField: 'origin' | 'destination' | null;
+  plannerPickTarget: 'origin' | 'destination' | null;
+  plannerSuggestions: PlaceSuggestion[];
+  plannerGeocodeLoading: boolean;
+  plannerItineraries: PlannedItinerary[];
+  plannerSelectedIdx: number;
+  plannerWalkOnlyMinutes: number;
+  plannerWalkOnlyMeters: number;
 }
 
 const APP_NAME = 'Transporte by XivIoT';
@@ -184,6 +216,14 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
       return `<svg ${base}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
     case 'swap':
       return `<svg ${base}><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>`;
+    case 'map-pin':
+      return `<svg ${base}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`;
+    case 'flag':
+      return `<svg ${base}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>`;
+    case 'arrow-right':
+      return `<svg ${base}><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
+    case 'walk':
+      return `<svg ${base}><circle cx="13" cy="4" r="2"/><path d="m10 21 2-6 3 2v4"/><path d="m9 11 2-3 4 2 3-1"/><path d="m6 15 3-4"/></svg>`;
     default:
       return '';
   }
@@ -331,6 +371,16 @@ function buildAppShell(): string {
 
               <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
                 <button
+                  id="btn-open-planner"
+                  type="button"
+                  title="Cómo llegar · Calcular ruta en Bus y Metro"
+                  aria-label="Cómo llegar"
+                  class="h-11 px-3 sm:px-3.5 rounded-xl flex items-center justify-center gap-1.5 bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-md ring-1 ring-black/10 dark:ring-white/15 hover:bg-neutral-800 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  ${svgIcon('routes', 'w-4 h-4')}
+                  <span class="hidden sm:inline">Cómo llegar</span>
+                </button>
+                <button
                   id="btn-locate"
                   type="button"
                   title="Mi ubicación y paradas cercanas"
@@ -399,6 +449,21 @@ function buildAppShell(): string {
                 >
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.metro}"></span>
                   <span>Metro</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Banner de selección de punto en el mapa -->
+            <div id="map-pick-banner" class="hidden pointer-events-auto self-start">
+              <div class="inline-flex items-center gap-2.5 pl-3 pr-1.5 py-1 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-xl ring-1 ring-black/15 dark:ring-white/15 text-xs font-semibold">
+                ${svgIcon('map-pin', 'w-4 h-4')}
+                <span id="map-pick-banner-text">Toca un punto en el mapa</span>
+                <button
+                  id="btn-cancel-map-pick"
+                  type="button"
+                  class="min-h-[36px] px-2.5 rounded-lg bg-white/15 dark:bg-black/10 hover:bg-white/25 dark:hover:bg-black/20 text-xs font-bold cursor-pointer active:scale-[0.98] ui-transition"
+                >
+                  Cancelar
                 </button>
               </div>
             </div>
@@ -515,7 +580,7 @@ function buildAppShell(): string {
         </div>
 
         <!-- Buscador limpio -->
-        <div class="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+        <div id="panel-search-wrap" class="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
           <div class="relative flex items-center">
             <span class="text-neutral-500 dark:text-neutral-400 absolute left-3.5 pointer-events-none">${svgIcon('search', 'w-4 h-4')}</span>
             <input
@@ -804,6 +869,20 @@ async function bootstrap() {
     locationError: null,
     sheetSnap: 'peek',
     darkTheme: initialDark,
+    transitGraph: null,
+    plannerOpen: false,
+    plannerOrigin: null,
+    plannerDest: null,
+    plannerOriginQuery: '',
+    plannerDestQuery: '',
+    plannerActiveField: null,
+    plannerPickTarget: null,
+    plannerSuggestions: [],
+    plannerGeocodeLoading: false,
+    plannerItineraries: [],
+    plannerSelectedIdx: 0,
+    plannerWalkOnlyMinutes: 0,
+    plannerWalkOnlyMeters: 0,
   };
 
   const toastEl = document.getElementById('app-toast') as HTMLElement;
@@ -918,11 +997,18 @@ async function bootstrap() {
     document.getElementById('map-scale'),
     {
       onSelectStop: (stop) => {
+        if (state.plannerOpen && state.plannerPickTarget) {
+          handleMapPointPicked(stop.lat, stop.lon, stop);
+          return;
+        }
         if (state.selectedRoute && state.routeTripPickTarget) {
           pickRouteTripStop(stopKey(stop));
           return;
         }
         void selectStop(stop);
+      },
+      onPickMapPoint: (lat, lon, nearbyStop) => {
+        handleMapPointPicked(lat, lon, nearbyStop);
       },
       onMapInteract: () => {
         if (isMobile() && state.sheetSnap !== 'peek') {
@@ -1087,15 +1173,21 @@ async function bootstrap() {
       map.setRouteTripOverlay(activeDirIdx, null, null, []);
       return;
     }
-    const startStop = state.routeTripStartKey
-      ? currentDir.stops.find((s) => stopKey(s) === state.routeTripStartKey) ?? null
-      : null;
-    const endStop = state.routeTripEndKey
-      ? currentDir.stops.find((s) => stopKey(s) === state.routeTripEndKey) ?? null
-      : null;
+    const startIdx = state.routeTripStartKey
+      ? currentDir.stops.findIndex((s) => stopKey(s) === state.routeTripStartKey)
+      : -1;
+    const endIdx = state.routeTripEndKey
+      ? currentDir.stops.findIndex((s) => stopKey(s) === state.routeTripEndKey)
+      : -1;
+    const startStop = startIdx >= 0 ? currentDir.stops[startIdx] : null;
+    const endStop = endIdx >= 0 ? currentDir.stops[endIdx] : null;
     const segmentPts =
       startStop && endStop && stopKey(startStop) !== stopKey(endStop)
-        ? extractPolylineSegment(currentDir.polyline, startStop, endStop)
+        ? extractPolylineSegment(currentDir.polyline, startStop, endStop, {
+            startAlongHint: currentDir.alongMeters[startIdx],
+            endAlongHint: currentDir.alongMeters[endIdx],
+            isLoop: currentDir.isLoop,
+          })
         : [];
     map.setRouteTripOverlay(activeDirIdx, startStop, endStop, segmentPts);
   };
@@ -1108,7 +1200,7 @@ async function bootstrap() {
     if (!curDir) return;
     const startIdx = curDir.stops.findIndex((s) => stopKey(s) === state.routeTripStartKey);
     const endIdx = curDir.stops.findIndex((s) => stopKey(s) === state.routeTripEndKey);
-    if (startIdx >= 0 && endIdx >= 0 && endIdx < startIdx) {
+    if (startIdx >= 0 && endIdx >= 0 && endIdx < startIdx && !curDir.isLoop) {
       const altDir = directions.find((d, idx) => {
         if (idx === activeIdx) return false;
         const a = d.stops.findIndex((s) => stopKey(s) === state.routeTripStartKey);
@@ -1169,8 +1261,202 @@ async function bootstrap() {
     }
   };
 
+  let geocodeTimer: number | null = null;
+  let geocodeAbort: AbortController | null = null;
+
+  const mapPickBanner = document.getElementById('map-pick-banner') as HTMLElement;
+  const mapPickBannerText = document.getElementById('map-pick-banner-text') as HTMLElement;
+
+  const ensureTransitGraph = (): TransitGraph => {
+    if (!state.transitGraph) {
+      state.transitGraph = buildTransitGraph(state.stops, state.routes);
+    }
+    return state.transitGraph;
+  };
+
+  const syncMapPickUi = () => {
+    const target = state.plannerPickTarget;
+    map.setMapPickMode(target !== null);
+    if (target) {
+      mapPickBannerText.textContent =
+        target === 'origin'
+          ? 'Toca el mapa para fijar la salida'
+          : 'Toca el mapa para fijar el destino';
+      mapPickBanner.classList.remove('hidden');
+    } else {
+      mapPickBanner.classList.add('hidden');
+    }
+  };
+
+  const recomputePlannerRoutes = (fitMap = true) => {
+    if (!state.plannerOrigin || !state.plannerDest) {
+      state.plannerItineraries = [];
+      state.plannerSelectedIdx = 0;
+      state.plannerWalkOnlyMinutes = 0;
+      state.plannerWalkOnlyMeters = 0;
+      map.setPlannerOverlay(
+        state.plannerOrigin,
+        state.plannerDest,
+        null,
+        fitMap && Boolean(state.plannerOrigin || state.plannerDest),
+        getMobileBottomClearance()
+      );
+      return;
+    }
+
+    const graph = ensureTransitGraph();
+    const allowedModes =
+      state.modeFilter === 'todos'
+        ? new Set<TransitMode>(['metro', 'urbano', 'interurbano'])
+        : new Set<TransitMode>([state.modeFilter]);
+
+    const solved = solveFastestRoutes(graph, state.plannerOrigin, state.plannerDest, allowedModes);
+    state.plannerItineraries = solved.itineraries;
+    state.plannerSelectedIdx = 0;
+    state.plannerWalkOnlyMinutes = solved.walkOnlyMinutes;
+    state.plannerWalkOnlyMeters = solved.walkOnlyMeters;
+
+    const activeIt = state.plannerItineraries[0] ?? null;
+    map.setPlannerOverlay(
+      state.plannerOrigin,
+      state.plannerDest,
+      activeIt,
+      fitMap,
+      getMobileBottomClearance()
+    );
+  };
+
+  const cancelPendingGeocode = () => {
+    if (geocodeTimer !== null) {
+      window.clearTimeout(geocodeTimer);
+      geocodeTimer = null;
+    }
+    if (geocodeAbort) {
+      geocodeAbort.abort();
+      geocodeAbort = null;
+    }
+    state.plannerGeocodeLoading = false;
+  };
+
+  const closePlanner = (clearOverlay = true) => {
+    cancelPendingGeocode();
+    state.plannerOpen = false;
+    state.plannerActiveField = null;
+    state.plannerPickTarget = null;
+    state.plannerSuggestions = [];
+    syncMapPickUi();
+    if (clearOverlay) {
+      map.setPlannerOverlay(null, null, null, false);
+    }
+  };
+
+  const openPlanner = (prefillOrigin?: PlannerPoint | null, prefillDest?: PlannerPoint | null) => {
+    stopAutoRefresh();
+    cancelPendingGeocode();
+    state.plannerOpen = true;
+    state.plannerActiveField = null;
+    state.plannerPickTarget = null;
+    state.plannerSuggestions = [];
+    state.selectedStop = null;
+    state.selectedRoute = null;
+    state.selectedRouteDir = 0;
+    state.routeTripStartKey = null;
+    state.routeTripEndKey = null;
+    state.routeTripPickTarget = null;
+    state.arrivals = null;
+    state.lineVehicles = [];
+
+    if (prefillOrigin !== undefined) {
+      state.plannerOrigin = prefillOrigin;
+      state.plannerOriginQuery = prefillOrigin ? prefillOrigin.label : '';
+    } else if (!state.plannerOrigin && state.userPos) {
+      state.plannerOrigin = {
+        lat: state.userPos.lat,
+        lon: state.userPos.lon,
+        label: 'Mi ubicación actual',
+        subtitle: 'Geolocalización del dispositivo',
+        kind: 'geolocation',
+      };
+      state.plannerOriginQuery = 'Mi ubicación actual';
+    }
+
+    if (prefillDest !== undefined) {
+      state.plannerDest = prefillDest;
+      state.plannerDestQuery = prefillDest ? prefillDest.label : '';
+    }
+
+    syncMapPickUi();
+    syncUrlAndTitle();
+    map.setSelectedStop(null, false);
+    map.setSelectedRoute(null, false);
+    map.setVehicles([]);
+    applySheetSnap('half');
+    recomputePlannerRoutes(true);
+    renderPanel();
+
+    if (!state.plannerOrigin) {
+      window.setTimeout(() => document.getElementById('planner-origin-input')?.focus(), 40);
+    } else if (!state.plannerDest) {
+      window.setTimeout(() => document.getElementById('planner-dest-input')?.focus(), 40);
+    }
+  };
+
+  const handleMapPointPicked = (lat: number, lon: number, nearbyStop: Stop | null) => {
+    const target = state.plannerPickTarget;
+    if (!target) return;
+
+    const point: PlannerPoint = nearbyStop
+      ? {
+          lat: nearbyStop.lat,
+          lon: nearbyStop.lon,
+          label: nearbyStop.name,
+          subtitle: `${modeLabel(nearbyStop.mode)} · Cód. ${nearbyStop.code}`,
+          kind: 'stop',
+          stop: nearbyStop,
+        }
+      : {
+          lat,
+          lon,
+          label: `Mapa (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
+          subtitle: navigator.onLine ? 'Buscando dirección...' : 'Punto seleccionado en el mapa',
+          kind: 'map',
+        };
+
+    if (target === 'origin') {
+      state.plannerOrigin = point;
+      state.plannerOriginQuery = point.label;
+    } else {
+      state.plannerDest = point;
+      state.plannerDestQuery = point.label;
+    }
+
+    state.plannerPickTarget = null;
+    state.plannerActiveField = null;
+    state.plannerSuggestions = [];
+    syncMapPickUi();
+    applySheetSnap('half');
+    recomputePlannerRoutes(true);
+    renderPanel();
+
+    if (!nearbyStop && navigator.onLine) {
+      void reverseGeocodePoint(lat, lon).then((geo) => {
+        if (!geo) return;
+        const current = target === 'origin' ? state.plannerOrigin : state.plannerDest;
+        if (!current || current.lat !== lat || current.lon !== lon || current.kind !== 'map') return;
+        current.label = geo.label;
+        current.subtitle = geo.subtitle;
+        if (target === 'origin') state.plannerOriginQuery = geo.label;
+        else state.plannerDestQuery = geo.label;
+        if (state.plannerOpen) {
+          renderPanel();
+        }
+      });
+    }
+  };
+
   const selectStop = async (stop: Stop) => {
     stopAutoRefresh();
+    closePlanner(true);
     state.selectedStop = stop;
     state.selectedRoute = null;
     state.routeTripStartKey = null;
@@ -1194,6 +1480,7 @@ async function bootstrap() {
 
   const selectRoute = async (route: Route) => {
     stopAutoRefresh();
+    closePlanner(true);
     state.selectedRoute = route;
     state.selectedRouteDir = 0;
     state.routeTripStartKey = null;
@@ -1231,6 +1518,7 @@ async function bootstrap() {
 
   const clearSelection = () => {
     stopAutoRefresh();
+    closePlanner(true);
     onlineStatus.setApiOffline(false);
     state.selectedStop = null;
     state.selectedRoute = null;
@@ -1344,6 +1632,23 @@ async function bootstrap() {
   };
 
   const syncHeaderAndSheetMeta = () => {
+    const searchWrap = document.getElementById('panel-search-wrap');
+    if (searchWrap) {
+      searchWrap.classList.toggle('hidden', state.plannerOpen);
+    }
+
+    if (state.plannerOpen) {
+      const selectedIt = state.plannerItineraries[state.plannerSelectedIdx];
+      sheetTitleEl.textContent = 'Cómo llegar';
+      sheetMetaEl.textContent = selectedIt
+        ? `~${selectedIt.totalMinutes} min`
+        : state.plannerPickTarget
+          ? 'Toca el mapa'
+          : 'Bus + Metro';
+      quickSelectorLabel.textContent = 'Cómo llegar · Granada';
+      return;
+    }
+
     if (state.selectedStop) {
       sheetTitleEl.textContent = state.selectedStop.name;
       sheetMetaEl.textContent = `${modeLabel(state.selectedStop.mode)} · ${state.selectedStop.code}`;
@@ -1846,6 +2151,25 @@ async function bootstrap() {
           }
         </div>
 
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btn-stop-as-origin"
+            type="button"
+            class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] inline-flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+          >
+            ${svgIcon('routes', 'w-3.5 h-3.5')}
+            <span>Salir desde aquí</span>
+          </button>
+          <button
+            id="btn-stop-as-dest"
+            type="button"
+            class="min-h-[44px] px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+          >
+            ${svgIcon('flag', 'w-3.5 h-3.5')}
+            <span>Ir hasta aquí</span>
+          </button>
+        </div>
+
         <div class="pt-3 border-t border-neutral-200 dark:border-neutral-800">
           ${arrivalsHtml}
         </div>
@@ -1883,6 +2207,19 @@ async function bootstrap() {
       : -1;
     const startStop = startIdx >= 0 ? orderedStops[startIdx] : null;
     const endStop = endIdx >= 0 ? orderedStops[endIdx] : null;
+    const isWrappedLoop = Boolean(currentDir?.isLoop && startIdx >= 0 && endIdx >= 0 && endIdx < startIdx);
+    const wrappedHops = isWrappedLoop ? orderedStops.length - startIdx + endIdx : undefined;
+    const wrappedDist =
+      isWrappedLoop && currentDir && orderedStops.length >= 2
+        ? Math.max(0, (currentDir.alongMeters[orderedStops.length - 1] ?? 0) - (currentDir.alongMeters[startIdx] ?? 0)) +
+          haversineMeters(
+            orderedStops[orderedStops.length - 1].lat,
+            orderedStops[orderedStops.length - 1].lon,
+            orderedStops[0].lat,
+            orderedStops[0].lon
+          ) +
+          (currentDir.alongMeters[endIdx] ?? 0)
+        : undefined;
     const tripEstimate =
       startStop && endStop && startIdx !== endIdx && currentDir
         ? estimateRouteTrip(
@@ -1893,7 +2230,9 @@ async function bootstrap() {
             endIdx,
             currentDir.hasShape,
             startStop,
-            endStop
+            endStop,
+            wrappedDist,
+            wrappedHops
           )
         : null;
 
@@ -2128,7 +2467,10 @@ async function bootstrap() {
                     const sKey = stopKey(s);
                     const isTripStart = sKey === state.routeTripStartKey;
                     const isTripEnd = sKey === state.routeTripEndKey;
-                    const isBetweenTrip = minTripIdx >= 0 && idx > minTripIdx && idx < maxTripIdx;
+                    const isBetweenTrip =
+                      startIdx >= 0 &&
+                      endIdx >= 0 &&
+                      (isWrappedLoop ? idx > startIdx || idx < endIdx : minTripIdx >= 0 && idx > minTripIdx && idx < maxTripIdx);
                     const munStr = s.municipality ? ` · ${s.municipality}` : '';
                     const rowBg =
                       isTripStart || isTripEnd
@@ -2195,8 +2537,410 @@ async function bootstrap() {
     </footer>
   `;
 
+  const buildPlannerShareSummary = (it: PlannedItinerary): string => {
+    const lines: string[] = [
+      `Cómo llegar en Granada (${APP_NAME}):`,
+      `Salida: ${it.origin.label}`,
+      `Destino: ${it.destination.label}`,
+      `Duración aprox.: ~${it.totalMinutes} min (${it.transfers === 0 ? 'Directa' : `${it.transfers} ${it.transfers === 1 ? 'transbordo' : 'transbordos'}`})`,
+      '',
+    ];
+    it.legs.forEach((leg, idx) => {
+      if (leg.type === 'walk') {
+        lines.push(`${idx + 1}. Camina ~${leg.minutes} min (${formatDistance(leg.distanceMeters)}) hasta ${leg.toLabel}`);
+      } else {
+        const dirText = leg.directionSubtitle ? ` (${leg.directionSubtitle})` : '';
+        lines.push(
+          `${idx + 1}. ${modeLabel(leg.route.mode)} L${leg.route.id}${dirText}: Sube en ${leg.boardStop.name} → Bájate en ${leg.alightStop.name} (~${leg.totalLegMinutes} min)`
+        );
+      }
+    });
+    return lines.join('\n');
+  };
+
+  const renderPlannerSuggestionsHtml = (): string => {
+    if (!state.plannerActiveField) return '';
+    const items = state.plannerSuggestions;
+    if (items.length === 0 && !state.plannerGeocodeLoading) {
+      return `
+        <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] p-3 text-xs text-neutral-500 dark:text-neutral-400">
+          No se encontraron paradas o lugares. Prueba otro nombre o pulsa "Mapa".
+        </div>
+      `;
+    }
+
+    return `
+      <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] overflow-hidden shadow-lg divide-y divide-neutral-100 dark:divide-neutral-800">
+        ${items
+          .map((item, idx) => {
+            const p = item.point;
+            const dotColor = p.stop ? modeAccentColor(p.stop.mode) : null;
+            return `
+              <button
+                type="button"
+                data-planner-sug-idx="${idx}"
+                class="planner-sug-btn w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.99] ui-transition cursor-pointer"
+              >
+                <div class="min-w-0 flex-1 flex items-center gap-2.5">
+                  ${
+                    dotColor
+                      ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotColor}"></span>`
+                      : `<span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon(p.kind === 'geolocation' ? 'locate' : 'map-pin', 'w-4 h-4')}</span>`
+                  }
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(p.label)}</div>
+                    ${p.subtitle ? `<div class="text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">${escapeHtml(p.subtitle)}</div>` : ''}
+                  </div>
+                </div>
+                ${
+                  item.badge
+                    ? `<span class="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[10px] font-bold text-neutral-700 dark:text-neutral-200 shrink-0">${escapeHtml(item.badge)}</span>`
+                    : ''
+                }
+              </button>
+            `;
+          })
+          .join('')}
+        ${
+          state.plannerGeocodeLoading
+            ? `<div class="px-3.5 py-2 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Buscando calles y lugares en Granada...</div>`
+            : ''
+        }
+      </div>
+    `;
+  };
+
+  const renderPlannerPanel = (): string => {
+    const selectedIt = state.plannerItineraries[state.plannerSelectedIdx] ?? null;
+    const hasBoth = Boolean(state.plannerOrigin && state.plannerDest);
+
+    let resultsHtml = '';
+    if (!hasBoth) {
+      resultsHtml = `
+        <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-4 space-y-2.5">
+          <div class="text-sm font-bold text-neutral-950 dark:text-white">Elige salida y destino</div>
+          <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+            Escribe una parada, dirección o lugar de Granada, usa tu GPS o toca <strong class="text-neutral-950 dark:text-white">Mapa</strong> para señalar cualquier punto. Calculamos la ruta más rápida combinando Bus Urbano, Interurbano y Metro con los transbordos necesarios.
+          </p>
+        </div>
+      `;
+    } else if (!selectedIt) {
+      resultsHtml = `
+        <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-5 text-center space-y-2">
+          <p class="text-sm font-bold text-neutral-950 dark:text-white">No hay ruta directa o con transbordo cerca</p>
+          <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+            ${
+              state.plannerWalkOnlyMeters > 0
+                ? `Distancia en línea recta / a pie: ~${state.plannerWalkOnlyMinutes} min (${formatDistance(state.plannerWalkOnlyMeters)}). Prueba mover algún punto más cerca de una parada.`
+                : 'Prueba mover el origen o el destino más cerca de una parada de Bus o Metro.'
+            }
+          </p>
+        </div>
+      `;
+    } else {
+      const shareSummary = buildPlannerShareSummary(selectedIt);
+      const waHref = buildWhatsAppShareHref(shareSummary, `${window.location.origin}${window.location.pathname}`);
+      const legRides = selectedIt.legs.filter((l): l is PlannedRideLeg => l.type === 'ride');
+      const lineSummaryBadges = legRides
+        .map((l) => renderLineBadge(l.route.id, l.route.mode, 'compact'))
+        .join(`<span class="text-neutral-400 dark:text-neutral-500">${svgIcon('arrow-right', 'w-3 h-3')}</span>`);
+
+      resultsHtml = `
+        <div class="space-y-3">
+          ${
+            state.plannerItineraries.length > 1
+              ? `
+            <div class="flex gap-1.5 overflow-x-auto pb-0.5">
+              ${state.plannerItineraries
+                .map((it, idx) => {
+                  const active = idx === state.plannerSelectedIdx;
+                  const itRides = it.legs.filter((l): l is PlannedRideLeg => l.type === 'ride');
+                  return `
+                    <button
+                      type="button"
+                      data-planner-it-idx="${idx}"
+                      class="planner-it-btn min-h-[54px] px-3 py-2 rounded-xl border text-left shrink-0 active:scale-[0.98] ui-transition cursor-pointer ${
+                        active
+                          ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                          : 'bg-neutral-50 dark:bg-[#0f0f0f] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                      }"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold">${escapeHtml(it.label)}</span>
+                        <span class="text-xs font-extrabold font-mono-num">~${it.totalMinutes} min</span>
+                      </div>
+                      <div class="mt-1 flex items-center gap-1">
+                        ${itRides
+                          .map((r) => `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono-num" style="background-color:${modeAccentColor(r.route.mode)};color:${r.route.mode === 'metro' ? '#0a0a0a' : '#ffffff'}">${escapeHtml(r.route.id)}</span>`)
+                          .join(`<span class="text-[10px] opacity-60">→</span>`)}
+                      </div>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          `
+              : ''
+          }
+
+          <!-- Resumen principal del itinerario -->
+          <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-3.5 space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="flex items-baseline gap-2">
+                  <span class="text-2xl font-extrabold font-mono-num text-neutral-950 dark:text-white">~${selectedIt.totalMinutes} min</span>
+                  <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                    ${selectedIt.transfers === 0 ? 'Ruta directa' : selectedIt.transfers === 1 ? '1 transbordo' : `${selectedIt.transfers} transbordos`}
+                  </span>
+                </div>
+                <div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                  ${lineSummaryBadges}
+                  <span class="text-xs font-mono-num text-neutral-500 dark:text-neutral-400 ml-1">
+                    · ${selectedIt.walkMinutes > 0 ? `${selectedIt.walkMinutes} min a pie` : 'Sin caminar'}
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <a
+                  href="${escapeHtml(waHref)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Enviar ruta por WhatsApp"
+                  aria-label="Enviar ruta por WhatsApp"
+                  class="h-11 w-11 rounded-xl inline-flex items-center justify-center bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 hover:bg-neutral-800 dark:hover:bg-neutral-200 active:scale-[0.98] ui-transition"
+                >
+                  ${svgIcon('message', 'w-4 h-4')}
+                </a>
+                <button
+                  id="btn-share-planner"
+                  type="button"
+                  title="Copiar resumen de ruta"
+                  aria-label="Compartir o copiar ruta"
+                  class="h-11 w-11 rounded-xl inline-flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                >
+                  ${svgIcon('share', 'w-4 h-4')}
+                </button>
+              </div>
+            </div>
+
+            ${
+              state.plannerWalkOnlyMinutes > 0 && state.plannerWalkOnlyMinutes <= selectedIt.totalMinutes + 4
+                ? `
+              <div class="px-3 py-2 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs">
+                <span class="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 font-medium">
+                  ${svgIcon('walk', 'w-3.5 h-3.5')}
+                  <span>Alternativa caminando directo</span>
+                </span>
+                <span class="font-bold font-mono-num text-neutral-950 dark:text-white">~${state.plannerWalkOnlyMinutes} min (${formatDistance(state.plannerWalkOnlyMeters)})</span>
+              </div>
+            `
+                : ''
+            }
+          </div>
+
+          <!-- Paso a paso detallado: dónde subir y dónde bajar -->
+          <div class="space-y-2.5">
+            ${selectedIt.legs
+              .map((leg) => {
+                if (leg.type === 'walk') {
+                  return `
+                    <div class="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#171717] px-3.5 py-3 flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-8 h-8 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
+                          ${svgIcon('walk', 'w-4 h-4')}
+                        </span>
+                        <div class="min-w-0">
+                          <div class="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                            ${leg.isTransfer ? 'Transbordo a pie' : 'Camina'} hasta ${escapeHtml(leg.toLabel)}
+                          </div>
+                          <div class="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono-num">
+                            ${formatDistance(leg.distanceMeters)} aprox.
+                          </div>
+                        </div>
+                      </div>
+                      <span class="text-xs font-bold font-mono-num text-neutral-950 dark:text-white shrink-0">~${leg.minutes} min</span>
+                    </div>
+                  `;
+                }
+
+                const accent = modeAccentColor(leg.route.mode);
+                return `
+                  <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] p-3.5 space-y-3">
+                    <div class="flex items-center justify-between gap-2.5">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        ${renderLineBadge(leg.route.id, leg.route.mode)}
+                        <div class="min-w-0">
+                          <div class="text-xs font-bold text-neutral-950 dark:text-white truncate">${escapeHtml(leg.route.name)}</div>
+                          <div class="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                            ${escapeHtml(modeLabel(leg.route.mode))}${leg.directionSubtitle ? ` · ${escapeHtml(leg.directionSubtitle)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span class="text-xs font-extrabold font-mono-num text-neutral-950 dark:text-white shrink-0">~${leg.totalLegMinutes} min</span>
+                    </div>
+
+                    <div class="relative pl-4 space-y-2.5">
+                      <div class="absolute left-[5px] top-2.5 bottom-2.5 w-0.5 rounded-full" style="background-color:${accent}"></div>
+
+                      <button
+                        type="button"
+                        data-stop-key="${escapeHtml(stopKey(leg.boardStop))}"
+                        class="stop-row w-full text-left flex items-start justify-between gap-2 rounded-xl p-2 -my-1 hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] ui-transition cursor-pointer"
+                      >
+                        <div class="min-w-0">
+                          <div class="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Sube en</div>
+                          <div class="text-sm font-bold text-neutral-950 dark:text-white truncate">${escapeHtml(leg.boardStop.name)}</div>
+                          <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                            Cód. ${escapeHtml(leg.boardStop.code)}${leg.boardStop.municipality ? ` · ${escapeHtml(leg.boardStop.municipality)}` : ''}
+                          </div>
+                        </div>
+                        <span class="text-neutral-400 dark:text-neutral-500 pt-2 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+                      </button>
+
+                      <div class="px-2 py-1 text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                        ${leg.hops} ${leg.hops === 1 ? 'parada' : 'paradas'} (${formatDistance(leg.distanceMeters)}) · ~${leg.rideMinutes} min viaje + ~${leg.waitMinutes} min espera
+                      </div>
+
+                      <button
+                        type="button"
+                        data-stop-key="${escapeHtml(stopKey(leg.alightStop))}"
+                        class="stop-row w-full text-left flex items-start justify-between gap-2 rounded-xl p-2 -my-1 hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] ui-transition cursor-pointer"
+                      >
+                        <div class="min-w-0">
+                          <div class="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Bájate en</div>
+                          <div class="text-sm font-bold text-neutral-950 dark:text-white truncate">${escapeHtml(leg.alightStop.name)}</div>
+                          <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                            Cód. ${escapeHtml(leg.alightStop.code)}${leg.alightStop.municipality ? ` · ${escapeHtml(leg.alightStop.municipality)}` : ''}
+                          </div>
+                        </div>
+                        <span class="text-neutral-400 dark:text-neutral-500 pt-2 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <button id="btn-planner-back" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
+            ${svgIcon('chevron-left', 'w-4 h-4')}
+            <span>Volver</span>
+          </button>
+          <span class="text-sm font-bold text-neutral-950 dark:text-white truncate">Cómo llegar</span>
+          ${
+            state.plannerOrigin || state.plannerDest || state.plannerOriginQuery || state.plannerDestQuery
+              ? `
+            <button id="btn-planner-clear" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
+              Limpiar
+            </button>
+          `
+              : `<span class="w-[70px]"></span>`
+          }
+        </div>
+
+        <!-- Formulario Salida y Destino -->
+        <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-3 space-y-2">
+          <!-- Salida -->
+          <div class="flex items-center gap-1.5">
+            <div class="relative flex-1 flex items-center min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-neutral-950 dark:bg-white absolute left-3 pointer-events-none"></span>
+              <input
+                id="planner-origin-input"
+                type="search"
+                autocomplete="off"
+                value="${escapeHtml(state.plannerOriginQuery)}"
+                placeholder="Salida: parada, calle o ubicación..."
+                class="w-full min-h-[44px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#171717] text-neutral-950 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none text-sm font-medium ui-transition"
+              />
+            </div>
+            <button
+              id="btn-planner-gps"
+              type="button"
+              title="Usar mi ubicación actual como salida"
+              aria-label="Usar mi ubicación"
+              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              ${svgIcon('locate', 'w-4 h-4')}
+            </button>
+            <button
+              id="btn-planner-pick-origin"
+              type="button"
+              title="Señalar salida en el mapa"
+              class="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 border text-xs font-semibold shrink-0 active:scale-[0.98] ui-transition cursor-pointer ${
+                state.plannerPickTarget === 'origin'
+                  ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                  : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+              }"
+            >
+              ${svgIcon('map-pin', 'w-3.5 h-3.5')}
+              <span>Mapa</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-end pr-1 -my-0.5">
+            <button
+              id="btn-planner-swap"
+              type="button"
+              aria-label="Invertir salida y destino"
+              class="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 active:scale-[0.98] ui-transition cursor-pointer"
+            >
+              ${svgIcon('swap', 'w-3.5 h-3.5')}
+              <span>Invertir</span>
+            </button>
+          </div>
+
+          <!-- Destino -->
+          <div class="flex items-center gap-1.5">
+            <div class="relative flex-1 flex items-center min-w-0">
+              <span class="text-neutral-950 dark:text-white absolute left-2.5 pointer-events-none">${svgIcon('flag', 'w-3.5 h-3.5')}</span>
+              <input
+                id="planner-dest-input"
+                type="search"
+                autocomplete="off"
+                value="${escapeHtml(state.plannerDestQuery)}"
+                placeholder="Destino: parada, calle o lugar..."
+                class="w-full min-h-[44px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#171717] text-neutral-950 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none text-sm font-medium ui-transition"
+              />
+            </div>
+            <button
+              id="btn-planner-pick-dest"
+              type="button"
+              title="Señalar destino en el mapa"
+              class="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 border text-xs font-semibold shrink-0 active:scale-[0.98] ui-transition cursor-pointer ${
+                state.plannerPickTarget === 'destination'
+                  ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
+                  : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+              }"
+            >
+              ${svgIcon('map-pin', 'w-3.5 h-3.5')}
+              <span>Mapa</span>
+            </button>
+          </div>
+
+          <div id="planner-suggestions-box" class="${state.plannerActiveField ? '' : 'hidden'}">
+            ${renderPlannerSuggestionsHtml()}
+          </div>
+        </div>
+
+        ${resultsHtml}
+      </div>
+    `;
+  };
+
   const renderPanel = () => {
     updateNavAndModeButtons();
+
+    if (state.plannerOpen) {
+      panelBody.innerHTML = renderPlannerPanel() + renderMobileFooter();
+      wireDynamicHandlers();
+      return;
+    }
 
     if (state.selectedStop) {
       panelBody.innerHTML = renderStopDetail(state.selectedStop) + renderMobileFooter();
@@ -2294,7 +3038,18 @@ async function bootstrap() {
       return;
     }
 
-    let html = '';
+    let html = `
+      <div class="mb-4 p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-sm font-bold text-neutral-950 dark:text-white">Cómo llegar</div>
+          <div class="text-xs text-neutral-500 dark:text-neutral-400 truncate">Ruta más rápida en Bus y Metro con transbordos</div>
+        </div>
+        <button id="btn-explore-planner" type="button" class="min-h-[44px] px-3.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition cursor-pointer">
+          ${svgIcon('routes', 'w-4 h-4')}
+          <span>Calcular ruta</span>
+        </button>
+      </div>
+    `;
 
     const quickFavs = getKeyFavoriteStops(3);
     if (quickFavs.length > 0) {
@@ -2705,6 +3460,270 @@ async function bootstrap() {
     });
 
     document.getElementById('btn-locate-inline')?.addEventListener('click', requestUserLocation);
+
+    document.getElementById('btn-explore-planner')?.addEventListener('click', () => {
+      openPlanner();
+    });
+
+    document.getElementById('btn-stop-as-origin')?.addEventListener('click', () => {
+      if (!state.selectedStop) return;
+      const stop = state.selectedStop;
+      openPlanner(
+        {
+          lat: stop.lat,
+          lon: stop.lon,
+          label: stop.name,
+          subtitle: `${modeLabel(stop.mode)} · Cód. ${stop.code}`,
+          kind: 'stop',
+          stop,
+        },
+        state.plannerDest
+      );
+    });
+
+    document.getElementById('btn-stop-as-dest')?.addEventListener('click', () => {
+      if (!state.selectedStop) return;
+      const stop = state.selectedStop;
+      openPlanner(undefined, {
+        lat: stop.lat,
+        lon: stop.lon,
+        label: stop.name,
+        subtitle: `${modeLabel(stop.mode)} · Cód. ${stop.code}`,
+        kind: 'stop',
+        stop,
+      });
+    });
+
+    document.getElementById('btn-planner-back')?.addEventListener('click', () => {
+      clearSelection();
+    });
+
+    document.getElementById('btn-planner-clear')?.addEventListener('click', () => {
+      cancelPendingGeocode();
+      state.plannerOrigin = null;
+      state.plannerDest = null;
+      state.plannerOriginQuery = '';
+      state.plannerDestQuery = '';
+      state.plannerActiveField = null;
+      state.plannerPickTarget = null;
+      state.plannerSuggestions = [];
+      state.plannerItineraries = [];
+      state.plannerSelectedIdx = 0;
+      syncMapPickUi();
+      map.setPlannerOverlay(null, null, null, false);
+      renderPanel();
+    });
+
+    document.getElementById('btn-planner-swap')?.addEventListener('click', () => {
+      cancelPendingGeocode();
+      const prevO = state.plannerOrigin;
+      const prevOQ = state.plannerOriginQuery;
+      state.plannerOrigin = state.plannerDest;
+      state.plannerOriginQuery = state.plannerDestQuery;
+      state.plannerDest = prevO;
+      state.plannerDestQuery = prevOQ;
+      state.plannerActiveField = null;
+      recomputePlannerRoutes(true);
+      renderPanel();
+    });
+
+    document.getElementById('btn-planner-pick-origin')?.addEventListener('click', () => {
+      state.plannerPickTarget = state.plannerPickTarget === 'origin' ? null : 'origin';
+      state.plannerActiveField = null;
+      syncMapPickUi();
+      if (state.plannerPickTarget && isMobile()) {
+        applySheetSnap('peek');
+      }
+      renderPanel();
+    });
+
+    document.getElementById('btn-planner-pick-dest')?.addEventListener('click', () => {
+      state.plannerPickTarget = state.plannerPickTarget === 'destination' ? null : 'destination';
+      state.plannerActiveField = null;
+      syncMapPickUi();
+      if (state.plannerPickTarget && isMobile()) {
+        applySheetSnap('peek');
+      }
+      renderPanel();
+    });
+
+    document.getElementById('btn-planner-gps')?.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('Tu navegador no soporta geolocalización');
+        return;
+      }
+      showToast('Obteniendo ubicación actual...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.userPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          state.plannerOrigin = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            label: 'Mi ubicación actual',
+            subtitle: 'Geolocalización del dispositivo',
+            kind: 'geolocation',
+          };
+          state.plannerOriginQuery = 'Mi ubicación actual';
+          state.plannerActiveField = null;
+          map.setUserLocation(pos.coords.latitude, pos.coords.longitude, false);
+          recomputePlannerRoutes(true);
+          renderPanel();
+        },
+        () => {
+          showToast('No se pudo obtener tu ubicación');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    });
+
+    const wirePlannerSuggestionButtons = () => {
+      panelBody.querySelectorAll<HTMLButtonElement>('.planner-sug-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.plannerSugIdx ?? '-1');
+          const sug = state.plannerSuggestions[idx];
+          if (!sug) return;
+          const field = state.plannerActiveField;
+          cancelPendingGeocode();
+          if (field === 'origin') {
+            state.plannerOrigin = sug.point;
+            state.plannerOriginQuery = sug.point.label;
+          } else {
+            state.plannerDest = sug.point;
+            state.plannerDestQuery = sug.point.label;
+          }
+          state.plannerActiveField = null;
+          state.plannerSuggestions = [];
+          recomputePlannerRoutes(true);
+          renderPanel();
+          if (field === 'origin' && !state.plannerDest) {
+            window.setTimeout(() => document.getElementById('planner-dest-input')?.focus(), 20);
+          }
+        });
+      });
+    };
+
+    const updateSuggestionsDom = () => {
+      const box = document.getElementById('planner-suggestions-box');
+      if (!box) return;
+      if (!state.plannerActiveField) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = renderPlannerSuggestionsHtml();
+      wirePlannerSuggestionButtons();
+    };
+
+    const triggerPlannerSearch = (field: 'origin' | 'destination', queryText: string) => {
+      cancelPendingGeocode();
+      state.plannerActiveField = field;
+      const offline = searchOfflinePlaces(
+        queryText,
+        state.stops,
+        state.favorites,
+        state.favoriteLabels,
+        state.userPos
+      );
+      state.plannerSuggestions = offline;
+
+      const trimmed = queryText.trim();
+      if (navigator.onLine && trimmed.length >= 3) {
+        state.plannerGeocodeLoading = true;
+        updateSuggestionsDom();
+        const ctrl = new AbortController();
+        geocodeAbort = ctrl;
+        geocodeTimer = window.setTimeout(async () => {
+          try {
+            const remote = await geocodePlacesGranada(trimmed, ctrl.signal);
+            if (ctrl.signal.aborted || state.plannerActiveField !== field) return;
+            state.plannerGeocodeLoading = false;
+            const existingLabels = new Set(offline.map((x) => normalizeText(x.point.label)));
+            const merged = [...offline];
+            for (const r of remote) {
+              if (!existingLabels.has(normalizeText(r.point.label))) {
+                merged.push(r);
+              }
+            }
+            state.plannerSuggestions = merged.slice(0, 10);
+            updateSuggestionsDom();
+          } catch {
+            if (!ctrl.signal.aborted) {
+              state.plannerGeocodeLoading = false;
+              updateSuggestionsDom();
+            }
+          }
+        }, 350);
+      } else {
+        updateSuggestionsDom();
+      }
+    };
+
+    const originInput = document.getElementById('planner-origin-input') as HTMLInputElement | null;
+    const destInput = document.getElementById('planner-dest-input') as HTMLInputElement | null;
+
+    originInput?.addEventListener('focus', () => {
+      triggerPlannerSearch('origin', originInput.value);
+    });
+    originInput?.addEventListener('input', () => {
+      state.plannerOriginQuery = originInput.value;
+      if (state.plannerOrigin && originInput.value.trim() !== state.plannerOrigin.label) {
+        state.plannerOrigin = null;
+        map.setPlannerOverlay(null, state.plannerDest, null, false);
+      }
+      triggerPlannerSearch('origin', originInput.value);
+    });
+
+    destInput?.addEventListener('focus', () => {
+      triggerPlannerSearch('destination', destInput.value);
+    });
+    destInput?.addEventListener('input', () => {
+      state.plannerDestQuery = destInput.value;
+      if (state.plannerDest && destInput.value.trim() !== state.plannerDest.label) {
+        state.plannerDest = null;
+        map.setPlannerOverlay(state.plannerOrigin, null, null, false);
+      }
+      triggerPlannerSearch('destination', destInput.value);
+    });
+
+    wirePlannerSuggestionButtons();
+
+    panelBody.querySelectorAll<HTMLButtonElement>('.planner-it-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.plannerItIdx ?? '0');
+        if (idx < 0 || idx >= state.plannerItineraries.length) return;
+        state.plannerSelectedIdx = idx;
+        map.setPlannerOverlay(
+          state.plannerOrigin,
+          state.plannerDest,
+          state.plannerItineraries[idx],
+          true,
+          getMobileBottomClearance()
+        );
+        renderPanel();
+      });
+    });
+
+    document.getElementById('btn-share-planner')?.addEventListener('click', async () => {
+      const selectedIt = state.plannerItineraries[state.plannerSelectedIdx];
+      if (!selectedIt) return;
+      const summary = buildPlannerShareSummary(selectedIt);
+      const url = `${window.location.origin}${window.location.pathname}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: `Cómo llegar · ${APP_NAME}`, text: summary, url });
+          return;
+        } catch {
+          // continuar a portapapeles
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(`${summary}\n\n${url}`);
+        showToast('Ruta copiada al portapapeles');
+      } catch {
+        showToast('No se pudo copiar la ruta');
+      }
+    });
   };
 
   const requestUserLocation = () => {
@@ -2721,6 +3740,20 @@ async function bootstrap() {
       (pos) => {
         state.locating = false;
         state.userPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        if (state.plannerOpen) {
+          state.plannerOrigin = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            label: 'Mi ubicación actual',
+            subtitle: 'Geolocalización del dispositivo',
+            kind: 'geolocation',
+          };
+          state.plannerOriginQuery = 'Mi ubicación actual';
+          map.setUserLocation(pos.coords.latitude, pos.coords.longitude, false);
+          recomputePlannerRoutes(true);
+          renderPanel();
+          return;
+        }
         state.tab = 'explorar';
         state.selectedStop = null;
         state.selectedRoute = null;
@@ -2778,13 +3811,25 @@ async function bootstrap() {
     renderPanel();
   });
 
+  document.getElementById('btn-open-planner')?.addEventListener('click', () => {
+    openPlanner();
+  });
+
+  document.getElementById('btn-cancel-map-pick')?.addEventListener('click', () => {
+    state.plannerPickTarget = null;
+    syncMapPickUi();
+    if (isMobile()) applySheetSnap('half');
+    renderPanel();
+  });
+
   document.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav as ActiveTab;
-      if (state.tab === target && !state.selectedStop && !state.selectedRoute && isMobile()) {
+      if (state.tab === target && !state.selectedStop && !state.selectedRoute && !state.plannerOpen && isMobile()) {
         applySheetSnap(state.sheetSnap === 'peek' ? 'half' : 'peek');
         return;
       }
+      closePlanner(true);
       state.tab = target;
       state.selectedStop = null;
       state.selectedRoute = null;
@@ -2815,9 +3860,12 @@ async function bootstrap() {
           ? new Set<TransitMode>(['urbano', 'interurbano', 'metro'])
           : new Set<TransitMode>([nextMode]);
       map.setVisibleModes(visible);
+      if (state.plannerOpen && state.plannerOrigin && state.plannerDest) {
+        recomputePlannerRoutes(false);
+      }
       renderPanel();
       if (state.modalOpen) renderQuickModal();
-      if (!state.selectedStop && !state.selectedRoute && (state.tab === 'favoritos' || state.tab === 'explorar')) {
+      if (!state.selectedStop && !state.selectedRoute && !state.plannerOpen && (state.tab === 'favoritos' || state.tab === 'explorar')) {
         void loadFavoritePreviews(false);
       }
     });
@@ -2835,6 +3883,7 @@ async function bootstrap() {
     searchClear.classList.toggle('hidden', !hasQuery);
     searchClear.classList.toggle('flex', hasQuery);
     if (hasQuery) {
+      closePlanner(true);
       state.selectedStop = null;
       state.selectedRoute = null;
       state.routeTripStartKey = null;
@@ -2972,6 +4021,7 @@ async function bootstrap() {
     for (const r of state.routes) state.routesByKey.set(routeKey(r), r);
 
     map.setData(state.stops, state.routes);
+    state.transitGraph = buildTransitGraph(state.stops, state.routes);
 
     const paradaParam = initialParams.get('parada')?.trim();
     const lineaParam = initialParams.get('linea')?.trim();

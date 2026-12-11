@@ -69,3 +69,57 @@ export interface StopArrivalsResult {
 }
 
 export type ScheduleData = Record<string, StopScheduleBuckets | ScheduleLineMap>;
+
+export type PlannerPointKind = 'geolocation' | 'stop' | 'place' | 'map';
+
+export interface PlannerPoint {
+  lat: number;
+  lon: number;
+  label: string;
+  subtitle?: string;
+  kind: PlannerPointKind;
+  stop?: Stop;
+}
+
+export interface PlannedWalkLeg {
+  type: 'walk';
+  fromLabel: string;
+  toLabel: string;
+  fromCoords: [number, number];
+  toCoords: [number, number];
+  distanceMeters: number;
+  minutes: number;
+  isTransfer: boolean;
+}
+
+export interface PlannedRideLeg {
+  type: 'ride';
+  route: Route;
+  directionLabel: string;
+  directionSubtitle: string;
+  boardStop: Stop;
+  alightStop: Stop;
+  intermediateStops: Stop[];
+  hops: number;
+  distanceMeters: number;
+  waitMinutes: number;
+  rideMinutes: number;
+  totalLegMinutes: number;
+  polyline: [number, number][];
+}
+
+export type PlannedLeg = PlannedWalkLeg | PlannedRideLeg;
+
+export interface PlannedItinerary {
+  id: string;
+  origin: PlannerPoint;
+  destination: PlannerPoint;
+  legs: PlannedLeg[];
+  totalMinutes: number;
+  totalDistanceMeters: number;
+  transfers: number;
+  rideCount: number;
+  walkMinutes: number;
+  hasIntermodeTransfer: boolean;
+  label: string;
+}

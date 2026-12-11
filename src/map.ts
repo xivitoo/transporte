@@ -1,7 +1,17 @@
-import type { Route, Stop, TransitMode, VehicleItem } from './types';
+import type {
+  PlannedItinerary,
+  PlannedRideLeg,
+  PlannedWalkLeg,
+  PlannerPoint,
+  Route,
+  Stop,
+  TransitMode,
+  VehicleItem,
+} from './types';
 
 export interface MapCallbacks {
   onSelectStop: (stop: Stop) => void;
+  onPickMapPoint?: (lat: number, lon: number, nearbyStop: Stop | null) => void;
   onCameraChange?: (zoom: number) => void;
   onMapInteract?: () => void;
 }
@@ -64,6 +74,19 @@ export class GranadaTransitMap {
   private routeTripStart: Stop | null = null;
   private routeTripEnd: Stop | null = null;
   private routeTripSegmentPts: Array<[number, number]> = [];
+  private mapPickMode = false;
+  private plannedOrigin: PlannerPoint | null = null;
+  private plannedDestination: PlannerPoint | null = null;
+  private plannedItinerary: PlannedItinerary | null = null;
+  private projectedWalkLegs: Array<{
+    leg: PlannedWalkLeg;
+    from: [number, number];
+    to: [number, number];
+  }> = [];
+  private projectedRideLegs: Array<{
+    leg: PlannedRideLeg;
+    pts: Array<[number, number]>;
+  }> = [];
   private vehicles: VehicleItem[] = [];
   private userLocation: { lat: number; lon: number } | null = null;
   private darkTheme = false;
@@ -242,6 +265,99 @@ export class GranadaTransitMap {
     this.routeTripStart = start;
     this.routeTripEnd = end;
     this.routeTripSegmentPts = segmentPolyline.map(([lat, lon]) => [lonToWorldX(lon), latToWorldY(lat)]);
+    this.requestRender();
+  }
+
+  public setMapPickMode(active: boolean) {
+    this.mapPickMode = active;
+    this.canvas.style.cursor = active ? 'crosshair' : 'grab';
+  }
+
+  public setPlannerOverlay(
+    origin: PlannerPoint | null,
+    destination: PlannerPoint | null,
+    itinerary: PlannedItinerary | null,
+    fit = true,
+    bottomClearancePx = 0
+  ) {
+    this.plannedOrigin = origin;
+    this.plannedDestination = destination;
+    this.plannedItinerary = itinerary;
+    this.projectedWalkLegs = [];
+    this.projectedRideLegs = [];
+
+    if (itinerary) {
+      for (const leg of itinerary.legs) {
+        if (leg.type === 'walk') {
+          this.projectedWalkLegs.push({
+            leg,
+            from: [lonToWorldX(leg.fromCoords[1]), latToWorldY(leg.fromCoords[0])],
+            to: [lonToWorldX(leg.toCoords[1]), latToWorldY(leg.toCoords[0])],
+          });
+        } else {
+          this.projectedRideLegs.push({
+            leg,
+            pts: leg.polyline.map(([lat, lon]) => [lonToWorldX(lon), latToWorldY(lat)]),
+          });
+        }
+      }
+    }
+
+    if (fit) {
+      const pts: Array<[number, number]> = [];
+      if (origin) pts.push([origin.lat, origin.lon]);
+      if (destination) pts.push([destination.lat, destination.lon]);
+      if (itinerary) {
+        for (const leg of itinerary.legs) {
+          if (leg.type === 'walk') {
+            pts.push(leg.fromCoords, leg.toCoords);
+          } else {
+            for (const p of leg.polyline) pts.push(p);
+          }
+        }
+      }
+
+      if (pts.length >= 2) {
+        let minLat = 90;
+        let maxLat = -90;
+        let minLon = 180;
+        let maxLon = -180;
+        for (const [lat, lon] of pts) {
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+        }
+        const cLat = (minLat + maxLat) / 2;
+        const cLon = (minLon + maxLon) / 2;
+        const visibleH = Math.max(180, this.height - bottomClearancePx);
+        const spanLat = Math.max(0.008, maxLat - minLat);
+        const spanLon = Math.max(0.008, maxLon - minLon);
+        const zoomLon = Math.log2((this.width * 0.65) / (256 * (spanLon / 360)));
+        const zoomLat = Math.log2((visibleH * 0.65) / (256 * (spanLat / 180)));
+        const targetZoom = clamp(Math.min(zoomLon, zoomLat), this.minZoom, 15.6);
+        if (bottomClearancePx > 0) {
+          const ws = 256 * Math.pow(2, targetZoom);
+          const shiftedLat = worldYToLat(latToWorldY(cLat) + (bottomClearancePx * 0.5) / ws);
+          this.flyTo(shiftedLat, cLon, targetZoom);
+        } else {
+          this.flyTo(cLat, cLon, targetZoom);
+        }
+        return;
+      } else if (pts.length === 1) {
+        const [lat, lon] = pts[0];
+        const targetZoom = Math.max(this.zoom, 14.4);
+        if (bottomClearancePx > 0) {
+          const ws = 256 * Math.pow(2, targetZoom);
+          const shiftedLat = worldYToLat(latToWorldY(lat) + (bottomClearancePx * 0.5) / ws);
+          this.flyTo(shiftedLat, lon, targetZoom);
+        } else {
+          this.flyTo(lat, lon, targetZoom);
+        }
+        return;
+      }
+    }
+
     this.requestRender();
   }
 
@@ -658,7 +774,7 @@ export class GranadaTransitMap {
         const hit = this.findStopAt(pos.x, pos.y, 24);
         if (hit !== this.hoveredStop) {
           this.hoveredStop = hit;
-          this.canvas.style.cursor = hit ? 'pointer' : 'grab';
+          this.canvas.style.cursor = this.mapPickMode ? 'crosshair' : hit ? 'pointer' : 'grab';
           if (hit) {
             this.showTooltip(hit, pos.x, pos.y);
           } else {
@@ -695,6 +811,20 @@ export class GranadaTransitMap {
         if (e.type === 'pointerup' && wasDragging && !wasPinching && !moved) {
           const pos = getCanvasPos(e.clientX, e.clientY);
           const maxDist = e.pointerType === 'mouse' ? 24 : 46;
+
+          if (this.mapPickMode && this.callbacks.onPickMapPoint) {
+            this.lastTapTime = 0;
+            const geo = this.screenToLatLon(pos.x, pos.y);
+            const nearby = this.findStopAt(pos.x, pos.y, maxDist, true);
+            this.callbacks.onPickMapPoint(
+              nearby ? nearby.lat : geo.lat,
+              nearby ? nearby.lon : geo.lon,
+              nearby
+            );
+            this.velocitySamples = [];
+            return;
+          }
+
           const hit = this.findStopAt(pos.x, pos.y, maxDist);
 
           if (hit) {
@@ -798,7 +928,32 @@ export class GranadaTransitMap {
     this.tooltipEl.classList.remove('hidden');
   }
 
+  private getItineraryKeyStopRole(stop: Stop): 'board' | 'alight' | 'transfer' | 'mid' | null {
+    if (!this.plannedItinerary) return null;
+    const key = `${stop.mode}:${stop.id}`;
+    let isBoard = false;
+    let isAlight = false;
+    let isMid = false;
+
+    for (const leg of this.plannedItinerary.legs) {
+      if (leg.type !== 'ride') continue;
+      if (`${leg.boardStop.mode}:${leg.boardStop.id}` === key) isBoard = true;
+      if (`${leg.alightStop.mode}:${leg.alightStop.id}` === key) isAlight = true;
+      if (leg.intermediateStops.some((m) => `${m.mode}:${m.id}` === key)) isMid = true;
+    }
+
+    if (isBoard && isAlight) return 'transfer';
+    if (isBoard) return 'board';
+    if (isAlight) return 'alight';
+    if (isMid) return 'mid';
+    return null;
+  }
+
   private isStopVisible(stop: Stop): boolean {
+    if (this.plannedItinerary !== null) {
+      return this.getItineraryKeyStopRole(stop) !== null;
+    }
+
     if (this.selectedRoute !== null) {
       return this.selectedRoute.mode === stop.mode && stop.lines.includes(this.selectedRoute.id);
     }
@@ -818,7 +973,7 @@ export class GranadaTransitMap {
     return showMetroStops;
   }
 
-  private findStopAt(sx: number, sy: number, maxDist: number): Stop | null {
+  private findStopAt(sx: number, sy: number, maxDist: number, includeAllInPick = false): Stop | null {
     let best: Stop | null = null;
     let bestScore = Infinity;
     const selectedLineId = this.selectedRoute?.id;
@@ -826,7 +981,7 @@ export class GranadaTransitMap {
 
     for (const item of this.projectedStops) {
       const { stop, wx, wy } = item;
-      if (!this.isStopVisible(stop)) continue;
+      if (!includeAllInPick && !this.isStopVisible(stop)) continue;
       const [x, y] = this.worldToScreen(wx, wy);
       if (x < -40 || y < -40 || x > this.width + 40 || y > this.height + 40) continue;
       const d = Math.hypot(x - sx, y - sy);
@@ -987,11 +1142,58 @@ export class GranadaTransitMap {
       ctx.globalAlpha = 1;
     }
 
-    // Paradas (en vista de línea: únicamente las paradas de esa línea seleccionada)
+    if (this.plannedItinerary) {
+      const haloStroke = this.darkTheme ? '#0f0f0f' : '#ffffff';
+      const walkColor = this.darkTheme ? '#a3a3a3' : '#404040';
+
+      // Tramos a pie (línea discontinua monocroma)
+      for (const wLeg of this.projectedWalkLegs) {
+        const [x1, y1] = this.worldToScreen(wLeg.from[0], wLeg.from[1]);
+        const [x2, y2] = this.worldToScreen(wLeg.to[0], wLeg.to[1]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.setLineDash([5, 6]);
+        ctx.strokeStyle = haloStroke;
+        ctx.lineWidth = 5.5;
+        ctx.globalAlpha = 0.9;
+        ctx.stroke();
+
+        ctx.strokeStyle = walkColor;
+        ctx.lineWidth = 3.0;
+        ctx.globalAlpha = 0.95;
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Tramos en bus / metro (color de modo con halo)
+      for (const rLeg of this.projectedRideLegs) {
+        if (rLeg.pts.length < 2) continue;
+        const colorHex = this.getModeColor(rLeg.leg.route.mode);
+        ctx.beginPath();
+        for (let i = 0; i < rLeg.pts.length; i++) {
+          const [x, y] = this.worldToScreen(rLeg.pts[i][0], rLeg.pts[i][1]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = haloStroke;
+        ctx.lineWidth = 8.4;
+        ctx.globalAlpha = 0.94;
+        ctx.stroke();
+
+        ctx.strokeStyle = colorHex;
+        ctx.lineWidth = 5.4;
+        ctx.globalAlpha = 0.98;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Paradas (en vista de línea: únicamente las paradas de esa línea seleccionada; en itinerario: solo las del trayecto)
     const placedLabels: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
     const epBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
-    if (hasSelectedRoute) {
+    if (hasSelectedRoute && !this.plannedItinerary) {
       // Reservar primero el espacio de etiquetas de Inicio / Fin para evitar solapes
       const tripEndpoints: Array<{ stop: Stop; tag: string }> = [];
       if (this.routeTripStart) tripEndpoints.push({ stop: this.routeTripStart, tag: 'Inicio' });
@@ -1019,10 +1221,12 @@ export class GranadaTransitMap {
 
       const isTripEndpoint =
         hasSelectedRoute &&
+        !this.plannedItinerary &&
         ((this.routeTripStart?.id === stop.id && this.routeTripStart?.mode === stop.mode) ||
           (this.routeTripEnd?.id === stop.id && this.routeTripEnd?.mode === stop.mode));
       if (isTripEndpoint) continue;
 
+      const itineraryRole = this.getItineraryKeyStopRole(stop);
       const isSelectedStop = this.selectedStop?.id === stop.id && this.selectedStop?.mode === stop.mode;
       const isHovered = this.hoveredStop?.id === stop.id && this.hoveredStop?.mode === stop.mode;
 
@@ -1032,11 +1236,15 @@ export class GranadaTransitMap {
       const modeColor = this.getModeColor(stop.mode);
 
       const baseR =
-        stop.mode === 'metro'
-          ? Math.max(7.6, Math.min(11.8, (this.zoom - 9.2) * 1.6))
-          : hasSelectedRoute
-            ? 7.8
-            : Math.max(6.2, Math.min(10.2, (this.zoom - 10.6) * 1.5));
+        itineraryRole === 'mid'
+          ? 5.0
+          : itineraryRole !== null
+            ? 8.5
+            : stop.mode === 'metro'
+              ? Math.max(7.6, Math.min(11.8, (this.zoom - 9.2) * 1.6))
+              : hasSelectedRoute
+                ? 7.8
+                : Math.max(6.2, Math.min(10.2, (this.zoom - 10.6) * 1.5));
 
       ctx.globalAlpha = 1;
 
@@ -1054,33 +1262,54 @@ export class GranadaTransitMap {
 
       ctx.beginPath();
       ctx.arc(x, y, isSelectedStop ? baseR + 4.2 : isHovered ? baseR + 2.8 : baseR, 0, Math.PI * 2);
-      ctx.fillStyle = isSelectedStop
-        ? modeColor
-        : stop.mode === 'metro'
+      ctx.fillStyle =
+        itineraryRole === 'mid'
           ? this.darkTheme
             ? '#171717'
             : '#ffffff'
-          : modeColor;
+          : isSelectedStop
+            ? modeColor
+            : stop.mode === 'metro'
+              ? this.darkTheme
+                ? '#171717'
+                : '#ffffff'
+              : modeColor;
       ctx.fill();
-      ctx.lineWidth = stop.mode === 'metro' ? 3.5 : 2.5;
-      ctx.strokeStyle = stop.mode === 'metro' && !isSelectedStop ? modeColor : stopBorder;
+      ctx.lineWidth = itineraryRole === 'mid' ? 2.2 : stop.mode === 'metro' ? 3.5 : 2.5;
+      ctx.strokeStyle =
+        itineraryRole === 'mid'
+          ? modeColor
+          : stop.mode === 'metro' && !isSelectedStop
+            ? modeColor
+            : stopBorder;
       ctx.stroke();
 
+      const isKeyItineraryStop =
+        itineraryRole === 'board' || itineraryRole === 'alight' || itineraryRole === 'transfer';
+
       const shouldDrawLabel =
+        isKeyItineraryStop ||
         isSelectedStop ||
         isHovered ||
-        (stop.mode === 'metro' && this.zoom >= 13.5) ||
-        (hasSelectedRoute && this.zoom >= 14.0) ||
-        this.zoom >= 15.8;
+        (!this.plannedItinerary &&
+          ((stop.mode === 'metro' && this.zoom >= 13.5) ||
+            (hasSelectedRoute && this.zoom >= 14.0) ||
+            this.zoom >= 15.8));
 
       if (shouldDrawLabel) {
         ctx.globalAlpha = 1;
-        ctx.font = isSelectedStop
-          ? '700 12px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif'
-          : '600 11px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.font =
+          isKeyItineraryStop || isSelectedStop
+            ? '700 11.5px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif'
+            : '600 11px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const text = stop.name;
+
+        let text = stop.name;
+        if (itineraryRole === 'board') text = `Sube · ${stop.name}`;
+        else if (itineraryRole === 'alight') text = `Bájate · ${stop.name}`;
+        else if (itineraryRole === 'transfer') text = `Transbordo · ${stop.name}`;
+
         const tw = ctx.measureText(text).width + 14;
         const lx = x;
         const ly = y - (baseR + 17);
@@ -1105,7 +1334,7 @@ export class GranadaTransitMap {
       }
     }
 
-    if (hasSelectedRoute) {
+    if (hasSelectedRoute && !this.plannedItinerary) {
       // Marcadores destacados de parada inicial (A) y final (B)
       const tripEndpoints: Array<{ stop: Stop; tag: string }> = [];
       if (this.routeTripStart) tripEndpoints.push({ stop: this.routeTripStart, tag: 'Inicio' });
@@ -1152,6 +1381,61 @@ export class GranadaTransitMap {
         }
       }
     }
+
+    // Marcadores de Salida (O) y Destino (D) del planificador multimodal
+    if (this.plannedOrigin || this.plannedDestination) {
+      const plannerPts: Array<{ pt: PlannerPoint; code: string; tag: string }> = [];
+      if (this.plannedOrigin) plannerPts.push({ pt: this.plannedOrigin, code: 'O', tag: 'Salida' });
+      if (this.plannedDestination) {
+        plannerPts.push({ pt: this.plannedDestination, code: 'D', tag: 'Destino' });
+      }
+
+      for (const item of plannerPts) {
+        const [x, y] = this.latLonToScreen(item.pt.lat, item.pt.lon);
+        if (x < -40 || y < -40 || x > w + 40 || y > h + 40) continue;
+
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.fillStyle = this.darkTheme ? 'rgba(255, 255, 255, 0.2)' : 'rgba(10, 10, 10, 0.14)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y, 10.5, 0, Math.PI * 2);
+        ctx.fillStyle = this.darkTheme ? '#ffffff' : '#0a0a0a';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = this.darkTheme ? '#0f0f0f' : '#ffffff';
+        ctx.stroke();
+
+        ctx.fillStyle = this.darkTheme ? '#0a0a0a' : '#ffffff';
+        ctx.font = '700 9.5px "JetBrains Mono Variable", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.code, x, y + 0.5);
+
+        ctx.font = '700 11px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
+        const shortName = item.pt.label.length > 22 ? `${item.pt.label.slice(0, 21)}…` : item.pt.label;
+        const label = `${item.tag} · ${shortName}`;
+        const tw = ctx.measureText(label).width + 14;
+        let ly = y + 23;
+        let box = { x1: x - tw / 2, y1: ly - 11, x2: x + tw / 2, y2: ly + 11 };
+        if (placedLabels.some((b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2))) {
+          ly = y - 24;
+          box = { x1: x - tw / 2, y1: ly - 11, x2: x + tw / 2, y2: ly + 11 };
+        }
+        placedLabels.push(box);
+        ctx.fillStyle = labelBg;
+        ctx.beginPath();
+        ctx.roundRect(box.x1, box.y1, tw, 22, 6);
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = labelStroke;
+        ctx.stroke();
+        ctx.fillStyle = labelText;
+        ctx.fillText(label, x, ly);
+      }
+    }
+
     ctx.globalAlpha = 1;
 
     // Vehículos interurbanos en ruta (Azul Interurbano)
