@@ -94,7 +94,11 @@ jobs:
           git add gtfs/nap-state.json public/data/network.json public/data/schedules.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(gtfs): actualizar red y horarios de Granada desde NAP"
-            git pull --rebase || true
+            if ! git pull --rebase origin "${GITHUB_REF_NAME}"; then
+              git rebase --abort || true
+              echo "No se pudo hacer rebase automáticamente; abortando para evitar conflictos."
+              exit 1
+            fi
             git push
           fi
 

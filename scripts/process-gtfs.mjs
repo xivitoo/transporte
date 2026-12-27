@@ -684,15 +684,36 @@ async function main() {
 
   if (hasAnyLocalGtfs) {
     // Mezclar modos disponibles de GTFS local con network.json y schedules.json existentes para los modos que no tengan GTFS local todavía
-    const existingNetworkPath = path.join(OUT_DIR, 'network.json');
-    const existingNetwork = fs.existsSync(existingNetworkPath)
-      ? JSON.parse(fs.readFileSync(existingNetworkPath, 'utf8'))
-      : { stops: [], routes: [] };
+    const readJsonSafe = (filePath, fallback) => {
+      if (!fs.existsSync(filePath)) return fallback;
+      try {
+        return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      } catch (err) {
+        console.warn(`Aviso: no se pudo parsear ${filePath} (${err.message}). Se usará un valor vacío.`);
+        return fallback;
+      }
+    };
 
+    const missingModes = modes.filter((m) => !loadedFromGtfs[m]);
+    const existingNetworkPath = path.join(OUT_DIR, 'network.json');
     const existingSchedulesPath = path.join(OUT_DIR, 'schedules.json');
-    const existingSchedules = fs.existsSync(existingSchedulesPath)
-      ? JSON.parse(fs.readFileSync(existingSchedulesPath, 'utf8'))
-      : {};
+
+    const existingNetwork =
+      missingModes.length > 0
+        ? readJsonSafe(existingNetworkPath, { stops: [], routes: [] })
+        : { stops: [], routes: [] };
+
+    const existingSchedules =
+      missingModes.length > 0
+        ? readJsonSafe(existingSchedulesPath, {})
+        : {};
+
+    const existingStops = Array.isArray(existingNetwork?.stops) ? existingNetwork.stops : [];
+    const existingRoutes = Array.isArray(existingNetwork?.routes) ? existingNetwork.routes : [];
+    const safeExistingSchedules =
+      existingSchedules && typeof existingSchedules === 'object' && !Array.isArray(existingSchedules)
+        ? existingSchedules
+        : {};
 
     const allStops = [];
     const allRoutes = [];
@@ -704,10 +725,10 @@ async function main() {
         allRoutes.push(...loadedFromGtfs[mode].routes);
         Object.assign(allSchedules, loadedFromGtfs[mode].schedules);
       } else {
-        allStops.push(...existingNetwork.stops.filter((s) => s.mode === mode));
-        allRoutes.push(...existingNetwork.routes.filter((r) => r.mode === mode));
+        allStops.push(...existingStops.filter((s) => s.mode === mode));
+        allRoutes.push(...existingRoutes.filter((r) => r.mode === mode));
         const prefix = `${mode}:`;
-        for (const [k, v] of Object.entries(existingSchedules)) {
+        for (const [k, v] of Object.entries(safeExistingSchedules)) {
           if (k.startsWith(prefix)) allSchedules[k] = v;
         }
       }
