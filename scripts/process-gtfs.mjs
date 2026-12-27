@@ -9,7 +9,6 @@
  * - Genera JSON optimizado y compacto en public/data/network.json y public/data/schedules.json
  * - Modo --sync-api: sincroniza datos reales iniciales desde https://movgr.apis.mianfg.me/
  */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
