@@ -86,10 +86,11 @@ const CANONICAL_BASE_URL = 'https://xiviot.com/transporte/';
 const KOFI_URL = 'https://ko-fi.com/U1D02BMLEE';
 const FAVS_KEY = 'granada_mueve_favoritos_v1';
 const FAV_LABELS_KEY = 'granada_mueve_fav_labels_v1';
-const THEME_KEY = 'granada_mueve_tema_v1';
+const THEME_KEY = 'xiviot-theme';
+const LEGACY_THEME_KEY = 'granada_mueve_tema_v1';
 const PRESET_FAV_LABELS = ['Casa', 'Trabajo', 'Uni'] as const;
 
-// Los únicos 3 colores cromáticos permitidos en toda la aplicación
+// Colores semánticos de red de Granada (Metro, Interurbano, Urbano)
 const MODE_COLORS: Record<TransitMode, string> = {
   metro: '#62C74E',
   interurbano: '#4E8DC7',
@@ -152,9 +153,9 @@ function formatMinutes(min: number): string {
   return `${min} min`;
 }
 
-// Iconos SVG minimalistas de trazo fino (stroke="currentColor" stroke-width="2")
-function svgIcon(name: string, cls = 'w-5 h-5'): string {
-  const base = `class="${cls} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+// Iconos SVG minimalistas de trazo fino con width/height explícitos
+function svgIcon(name: string, cls = 'w-5 h-5', px = 20): string {
+  const base = `width="${px}" height="${px}" class="${cls} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
   switch (name) {
     case 'search':
       return `<svg ${base}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
@@ -189,7 +190,7 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
     case 'star':
       return `<svg ${base}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
     case 'star-filled':
-      return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+      return `<svg width="${px}" height="${px}" class="${cls} shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
     case 'share':
       return `<svg ${base}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
     case 'message':
@@ -206,8 +207,12 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
       return `<svg ${base}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`;
     case 'refresh':
       return `<svg ${base}><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`;
+    case 'wifi':
+      return `<svg ${base}><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>`;
     case 'wifi-off':
       return `<svg ${base}><line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>`;
+    case 'alert':
+      return `<svg ${base}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>`;
     case 'kofi':
       return `<svg ${base}><path d="M17 8h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z"/><path d="M10 14.5s-2.2-1.3-2.2-2.8a1.3 1.3 0 0 1 2.2-.9 1.3 1.3 0 0 1 2.2.9c0 1.5-2.2 2.8-2.2 2.8Z"/></svg>`;
     case 'arrow-left':
@@ -229,15 +234,15 @@ function svgIcon(name: string, cls = 'w-5 h-5'): string {
   }
 }
 
-function renderSuiteBackLink(sizeClass = 'min-h-[44px] px-3', surfaceClass = 'bg-neutral-50 dark:bg-neutral-800'): string {
+function renderSuiteBackLink(sizeClass = 'min-h-[44px] px-3.5', label = 'Suite'): string {
   return `
     <a
       href="${SUITE_URL}"
-      aria-label="Volver a la Suite"
-      class="${sizeClass} ${surfaceClass} rounded-xl inline-flex items-center gap-1.5 border border-neutral-200 text-neutral-800 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-700 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition"
+      aria-label="Volver a la Suite XivIoT"
+      class="${sizeClass} rounded-full inline-flex items-center gap-1.5 bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/50 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
     >
-      ${svgIcon('arrow-left', 'w-4 h-4')}
-      <span>Volver a la Suite</span>
+      ${svgIcon('arrow-left', 'w-4 h-4', 16)}
+      <span>${label}</span>
     </a>
   `;
 }
@@ -330,43 +335,167 @@ function buildWhatsAppShareHref(text: string, url: string): string {
 function buildAppShell(): string {
   const logoSrc = `${import.meta.env.BASE_URL}pwa-192x192.png`;
   return `
-    <div class="relative h-[100dvh] w-full overflow-hidden bg-neutral-100 text-neutral-950 dark:bg-[#0f0f0f] dark:text-neutral-100 lg:flex">
-      <!-- Área Principal Interactiva (Derecha en Escritorio, Fondo completo en Móvil) -->
-      <main class="relative flex-1 h-full w-full overflow-hidden bg-neutral-100 dark:bg-[#0f0f0f] lg:order-2">
-        <!-- Capa mapa base estrictamente en escala de grises -->
+    <div class="relative h-[100dvh] w-full overflow-hidden bg-[var(--md-surface)] text-[var(--md-on-surface)] lg:flex">
+      <!-- Navigation Rail fija a la izquierda en Escritorio / ChromeOS Flex (lg+) -->
+      <nav
+        aria-label="Navegación principal"
+        class="hidden lg:flex lg:flex-col lg:items-center lg:justify-between w-[88px] shrink-0 h-dvh sticky top-0 py-4 px-2 bg-[var(--md-surface-container-low)] border-r border-[var(--md-outline-variant)]/45 z-30"
+      >
+        <div class="flex flex-col items-center gap-5 w-full">
+          <a
+            href="${import.meta.env.BASE_URL}"
+            id="brand-reset"
+            aria-label="${APP_NAME} — Inicio"
+            title="${APP_NAME}"
+            class="inline-flex items-center justify-center rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] active:scale-[0.97] md-transition"
+          >
+            <img src="${logoSrc}" alt="${APP_NAME}" width="44" height="44" class="h-11 w-11 rounded-2xl object-cover shrink-0 border border-[var(--md-outline-variant)]/40" />
+          </a>
+
+          <div class="flex flex-col items-center gap-2 w-full">
+            <button
+              type="button"
+              data-nav="explorar"
+              class="nav-link group w-full flex flex-col items-center gap-1 py-1 rounded-2xl cursor-pointer active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              <span class="nav-pill w-14 h-8 rounded-full flex items-center justify-center md-transition">${svgIcon('compass', 'w-5 h-5', 20)}</span>
+              <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Explorar</span>
+            </button>
+            <button
+              type="button"
+              data-nav-planner="true"
+              class="nav-planner-btn group w-full flex flex-col items-center gap-1 py-1 rounded-2xl cursor-pointer active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              <span class="nav-pill w-14 h-8 rounded-full flex items-center justify-center md-transition">${svgIcon('routes', 'w-5 h-5', 20)}</span>
+              <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Rutas</span>
+            </button>
+            <button
+              type="button"
+              data-nav="lineas"
+              class="nav-link group w-full flex flex-col items-center gap-1 py-1 rounded-2xl cursor-pointer active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              <span class="nav-pill w-14 h-8 rounded-full flex items-center justify-center md-transition">${svgIcon('bus', 'w-5 h-5', 20)}</span>
+              <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Líneas</span>
+            </button>
+            <button
+              type="button"
+              data-nav="favoritos"
+              class="nav-link group w-full flex flex-col items-center gap-1 py-1 rounded-2xl cursor-pointer active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              <span class="nav-pill w-14 h-8 rounded-full flex items-center justify-center md-transition">${svgIcon('star', 'w-5 h-5', 20)}</span>
+              <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Favoritos</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-center gap-2 w-full">
+          <button
+            id="pwa-install-btn-rail"
+            type="button"
+            title="Instalar aplicación"
+            aria-label="Instalar aplicación"
+            class="hidden h-11 w-11 rounded-full items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+          >
+            ${svgIcon('download', 'w-5 h-5', 20)}
+          </button>
+          <button
+            id="theme-toggle-rail"
+            type="button"
+            aria-label="Cambiar tema claro u oscuro"
+            title="Cambiar tema claro u oscuro"
+            class="h-11 w-11 rounded-full flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+          >
+            <span class="theme-icon-moon">${svgIcon('moon', 'w-5 h-5', 20)}</span>
+            <span class="theme-icon-sun hidden">${svgIcon('sun', 'w-5 h-5', 20)}</span>
+          </button>
+          <a
+            href="${KOFI_URL}"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Apoyar en Ko-fi"
+            aria-label="Donación en Ko-fi"
+            class="h-11 w-11 rounded-full inline-flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-primary)] active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+          >
+            ${svgIcon('kofi', 'w-5 h-5', 20)}
+          </a>
+          <a
+            href="${SUITE_URL}"
+            title="Volver a la Suite XivIoT"
+            aria-label="Volver a la Suite XivIoT"
+            class="w-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-2xl text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+          >
+            ${svgIcon('arrow-left', 'w-4 h-4', 16)}
+            <span class="text-[10px] font-semibold leading-none whitespace-nowrap">Suite</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Top App Bar compacta en Móvil y Tablet (< lg) -->
+      <header class="lg:hidden fixed inset-x-0 top-0 z-30 pt-safe md-glass border-b border-[var(--md-outline-variant)]/40">
+        <div class="h-14 px-3 flex items-center justify-between gap-2">
+          <a
+            href="${import.meta.env.BASE_URL}"
+            id="brand-reset-mobile"
+            aria-label="${APP_NAME} — Inicio"
+            class="min-w-0 inline-flex items-center gap-2.5 rounded-full pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] active:scale-[0.98] md-transition"
+          >
+            <img src="${logoSrc}" alt="${APP_NAME}" width="32" height="32" class="h-8 w-8 rounded-xl object-cover shrink-0 border border-[var(--md-outline-variant)]/40" />
+            <span class="text-[15px] font-bold tracking-tight text-[var(--md-on-surface)] truncate">${APP_NAME}</span>
+          </a>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <button
+              id="pwa-install-btn"
+              type="button"
+              title="Instalar aplicación"
+              aria-label="Instalar aplicación"
+              class="hidden h-11 w-11 rounded-full items-center justify-center text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              ${svgIcon('download', 'w-5 h-5', 20)}
+            </button>
+            <button
+              id="theme-toggle"
+              type="button"
+              aria-label="Cambiar tema claro u oscuro"
+              title="Cambiar tema claro u oscuro"
+              class="h-11 w-11 rounded-full flex items-center justify-center text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              <span class="theme-icon-moon">${svgIcon('moon', 'w-5 h-5', 20)}</span>
+              <span class="theme-icon-sun hidden">${svgIcon('sun', 'w-5 h-5', 20)}</span>
+            </button>
+            <a
+              href="${SUITE_URL}"
+              aria-label="Volver a la Suite XivIoT"
+              title="Volver a la Suite"
+              class="h-11 w-11 rounded-full inline-flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              ${svgIcon('arrow-left', 'w-5 h-5', 20)}
+            </a>
+          </div>
+        </div>
+      </header>
+
+      <!-- Área Principal Interactiva (Mapa a la derecha en Escritorio, fondo completo en Móvil) -->
+      <main class="relative flex-1 h-full w-full overflow-hidden bg-[var(--md-surface)] lg:order-2">
+        <!-- Capa mapa base en escala de grises -->
         <canvas id="map-basemap" class="absolute inset-0 block w-full h-full pointer-events-none grayscale"></canvas>
-        <!-- Capa interactiva transparente (solo Verde Metro, Azul Interurbano, Rojo Urbano y monocromo) -->
+        <!-- Capa interactiva transparente -->
         <canvas id="transit-map" class="relative block w-full h-full touch-none select-none"></canvas>
 
-        <!-- Barra Flotante Superior Centrada (pt-safe, max-w-4xl) -->
-        <div class="pointer-events-none absolute inset-x-0 top-0 z-20 pt-safe">
-          <div class="mx-auto max-w-4xl px-3 pt-2.5 flex flex-col gap-2">
-            <!-- Fila móvil superior: marca compacta + Volver a la Suite -->
-            <div class="lg:hidden flex items-center justify-between gap-2">
-              <a
-                href="${import.meta.env.BASE_URL}"
-                id="brand-reset-mobile"
-                aria-label="${APP_NAME} — Inicio"
-                title="${APP_NAME}"
-                class="pointer-events-auto min-w-0 inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 active:scale-[0.98] ui-transition"
-              >
-                <img src="${logoSrc}" alt="${APP_NAME}" class="h-7 w-7 rounded-lg object-cover grayscale shrink-0" />
-                <span class="text-xs font-bold text-neutral-950 dark:text-white truncate">${APP_NAME}</span>
-              </a>
-              ${renderSuiteBackLink('pointer-events-auto min-h-[36px] px-2.5 shadow-md backdrop-blur-md', 'bg-white/92 dark:bg-neutral-800/95')}
-            </div>
-
-            <!-- Fila 1: Selector principal compacto a la izquierda + Acciones rápidas cuadradas a la derecha -->
+        <!-- Barra Flotante Superior sobre el Mapa (en móvil bajo Top App Bar) -->
+        <div class="pointer-events-none absolute inset-x-0 top-[calc(56px+env(safe-area-inset-top,0px))] lg:top-0 z-20">
+          <div class="mx-auto max-w-4xl px-3 md:px-6 pt-2.5 lg:pt-4 flex flex-col gap-2">
+            <!-- Fila 1: Selector / buscador rápido + acciones -->
             <div class="flex items-center justify-between gap-2">
               <button
                 id="btn-open-quick-modal"
                 type="button"
                 aria-label="Abrir buscador y selector rápido"
-                class="pointer-events-auto min-h-[44px] min-w-0 max-w-md px-3.5 inline-flex items-center gap-2.5 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                class="pointer-events-auto min-h-[44px] min-w-0 max-w-md px-4 inline-flex items-center gap-2.5 rounded-full md-glass border border-[var(--md-outline-variant)]/55 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-lowest)] active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
               >
-                <span class="text-neutral-500 dark:text-neutral-400">${svgIcon('search', 'w-4 h-4')}</span>
+                <span class="text-[var(--md-on-surface-variant)]">${svgIcon('search', 'w-4 h-4', 16)}</span>
                 <span id="quick-selector-label" class="text-[13.5px] sm:text-sm font-semibold truncate">Granada · Red de transporte</span>
-                <span class="text-neutral-400 dark:text-neutral-500">${svgIcon('chevron-down', 'w-4 h-4')}</span>
+                <span class="text-[var(--md-on-surface-variant)]">${svgIcon('chevron-down', 'w-4 h-4', 16)}</span>
               </button>
 
               <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
@@ -375,60 +504,41 @@ function buildAppShell(): string {
                   type="button"
                   title="Cómo llegar · Calcular ruta en Bus y Metro"
                   aria-label="Cómo llegar"
-                  class="h-11 px-3 sm:px-3.5 rounded-xl flex items-center justify-center gap-1.5 bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-md ring-1 ring-black/10 dark:ring-white/15 hover:bg-neutral-800 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap active:scale-[0.98] ui-transition cursor-pointer"
+                  class="hidden lg:inline-flex h-11 px-4 rounded-full items-center justify-center gap-2 bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-xs font-semibold whitespace-nowrap active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--md-surface)]"
                 >
-                  ${svgIcon('routes', 'w-4 h-4')}
-                  <span class="hidden sm:inline">Cómo llegar</span>
+                  ${svgIcon('routes', 'w-4 h-4', 16)}
+                  <span>Cómo llegar</span>
                 </button>
                 <button
                   id="btn-locate"
                   type="button"
                   title="Mi ubicación y paradas cercanas"
                   aria-label="Mi ubicación"
-                  class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                  class="h-11 w-11 rounded-full flex items-center justify-center md-glass border border-[var(--md-outline-variant)]/55 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-lowest)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
-                  ${svgIcon('locate', 'w-5 h-5')}
-                </button>
-                <button
-                  id="pwa-install-btn"
-                  type="button"
-                  title="Instalar aplicación"
-                  aria-label="Instalar aplicación"
-                  class="hidden h-11 w-11 rounded-xl items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
-                >
-                  ${svgIcon('download', 'w-5 h-5')}
-                </button>
-                <button
-                  id="theme-toggle"
-                  type="button"
-                  aria-label="Cambiar tema claro u oscuro"
-                  title="Cambiar tema claro u oscuro"
-                  class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
-                >
-                  <span id="theme-icon-moon">${svgIcon('moon', 'w-5 h-5')}</span>
-                  <span id="theme-icon-sun" class="hidden">${svgIcon('sun', 'w-5 h-5')}</span>
+                  ${svgIcon('locate', 'w-5 h-5', 20)}
                 </button>
               </div>
             </div>
 
-            <!-- Fila 2: Selector segmentado rápido en una fila -->
-            <div class="flex items-center justify-between gap-2">
+            <!-- Fila 2: Filtro segmentado de modo (deslizable horizontalmente sin barra visible) -->
+            <div class="flex items-center gap-2 overflow-x-auto native-scroll pb-0.5">
               <div
-                class="pointer-events-auto w-full sm:w-auto grid grid-cols-4 sm:inline-flex gap-1 p-1 rounded-2xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15"
+                class="pointer-events-auto inline-flex gap-1 p-1 rounded-full md-glass border border-[var(--md-outline-variant)]/55 shrink-0"
                 role="group"
                 aria-label="Filtro de red de transporte"
               >
                 <button
                   type="button"
                   data-mode="todos"
-                  class="mode-btn min-h-[44px] px-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                  class="mode-btn min-h-[38px] px-3.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
                   Todos
                 </button>
                 <button
                   type="button"
                   data-mode="urbano"
-                  class="mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                  class="mode-btn min-h-[38px] px-3 sm:px-4 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.urbano}"></span>
                   <span>Urbano</span>
@@ -436,16 +546,15 @@ function buildAppShell(): string {
                 <button
                   type="button"
                   data-mode="interurbano"
-                  class="mode-btn min-h-[44px] px-1.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                  class="mode-btn min-h-[38px] px-3 sm:px-4 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.interurbano}"></span>
-                  <span class="sm:hidden">Interurb.</span>
-                  <span class="hidden sm:inline">Interurbano</span>
+                  <span>Interurbano</span>
                 </button>
                 <button
                   type="button"
                   data-mode="metro"
-                  class="mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+                  class="mode-btn min-h-[38px] px-3 sm:px-4 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${MODE_COLORS.metro}"></span>
                   <span>Metro</span>
@@ -455,23 +564,23 @@ function buildAppShell(): string {
 
             <!-- Banner de selección de punto en el mapa -->
             <div id="map-pick-banner" class="hidden pointer-events-auto self-start">
-              <div class="inline-flex items-center gap-2.5 pl-3 pr-1.5 py-1 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-xl ring-1 ring-black/15 dark:ring-white/15 text-xs font-semibold">
-                ${svgIcon('map-pin', 'w-4 h-4')}
+              <div class="inline-flex items-center gap-2.5 pl-4 pr-1.5 py-1 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] text-xs font-semibold">
+                ${svgIcon('map-pin', 'w-4 h-4', 16)}
                 <span id="map-pick-banner-text">Toca un punto en el mapa</span>
                 <button
                   id="btn-cancel-map-pick"
                   type="button"
-                  class="min-h-[36px] px-2.5 rounded-lg bg-white/15 dark:bg-black/10 hover:bg-white/25 dark:hover:bg-black/20 text-xs font-bold cursor-pointer active:scale-[0.98] ui-transition"
+                  class="min-h-[36px] px-3 rounded-full bg-[var(--md-on-primary)]/18 hover:bg-[var(--md-on-primary)]/28 text-xs font-bold cursor-pointer active:scale-[0.97] md-transition"
                 >
                   Cancelar
                 </button>
               </div>
             </div>
 
-            <!-- Aviso Offline monocromo (solo visible sin conexión o si falla la API) -->
+            <!-- Aviso Offline semántico M3 (con icono + texto explícito) -->
             <div id="offline-banner" class="hidden pointer-events-auto self-start">
-              <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 shadow-md text-xs font-semibold">
-                ${svgIcon('wifi-off', 'w-3.5 h-3.5')}
+              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--md-warning-container)] text-[var(--md-on-warning-container)] border border-[var(--md-warning)]/30 text-xs font-semibold">
+                ${svgIcon('wifi-off', 'w-3.5 h-3.5', 14)}
                 <span id="offline-banner-text">Offline · Sin conexión</span>
               </div>
             </div>
@@ -481,11 +590,11 @@ function buildAppShell(): string {
         <!-- Tooltip flotante en escritorio -->
         <div
           id="map-tooltip"
-          class="hidden pointer-events-none absolute top-0 left-0 z-20 px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold shadow-md max-w-[280px] truncate"
+          class="hidden pointer-events-none absolute top-0 left-0 z-20 px-3 py-1.5 rounded-full bg-[var(--md-on-surface)] text-[var(--md-surface)] text-xs font-semibold max-w-[280px] truncate"
         ></div>
 
         <!-- Leyenda en escritorio (inferior izquierda) -->
-        <div class="hidden lg:flex items-center gap-4 absolute bottom-4 left-4 z-20 px-3.5 py-2 rounded-xl bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-xs font-medium text-neutral-700 dark:text-neutral-300">
+        <div class="hidden lg:flex items-center gap-4 absolute bottom-4 left-4 z-20 px-4 py-2 rounded-full md-glass border border-[var(--md-outline-variant)]/50 text-xs font-medium text-[var(--md-on-surface-variant)]">
           <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${MODE_COLORS.urbano}"></span>Bus Urbano</span>
           <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${MODE_COLORS.interurbano}"></span>Interurbano</span>
           <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${MODE_COLORS.metro}"></span>Metro</span>
@@ -499,37 +608,37 @@ function buildAppShell(): string {
               type="button"
               aria-label="Acercar mapa"
               title="Acercar mapa"
-              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              class="h-11 w-11 rounded-full flex items-center justify-center md-glass border border-[var(--md-outline-variant)]/55 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-lowest)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('plus', 'w-5 h-5')}
+              ${svgIcon('plus', 'w-5 h-5', 20)}
             </button>
             <button
               id="btn-zoom-out"
               type="button"
               aria-label="Alejar mapa"
               title="Alejar mapa"
-              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              class="h-11 w-11 rounded-full flex items-center justify-center md-glass border border-[var(--md-outline-variant)]/55 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-lowest)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('minus', 'w-5 h-5')}
+              ${svgIcon('minus', 'w-5 h-5', 20)}
             </button>
             <button
               id="btn-reset-view"
               type="button"
               title="Centrar en Granada"
               aria-label="Centrar mapa en Granada"
-              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md shadow-md ring-1 ring-black/10 dark:ring-white/15 text-neutral-950 dark:text-white hover:bg-white dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              class="h-11 w-11 rounded-full flex items-center justify-center md-glass border border-[var(--md-outline-variant)]/55 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-lowest)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('reset', 'w-5 h-5')}
+              ${svgIcon('reset', 'w-5 h-5', 20)}
             </button>
           </div>
 
           <div class="flex items-center gap-2">
-            <span class="px-2.5 py-1 rounded-lg bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md ring-1 ring-black/10 dark:ring-white/15 text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+            <span class="px-2.5 py-1 rounded-full md-glass border border-[var(--md-outline-variant)]/45 text-[10px] font-medium text-[var(--md-on-surface-variant)]">
               © CARTO · OSM
             </span>
             <div
               id="map-scale"
-              class="px-2 py-0.5 text-[11px] font-mono-num font-medium text-neutral-700 dark:text-neutral-300 border-b-2 border-x border-neutral-500 dark:border-neutral-400 bg-white/92 dark:bg-[#171717]/92 backdrop-blur-md text-center"
+              class="px-2 py-0.5 text-[11px] font-mono-num font-medium text-[var(--md-on-surface)] border-b-2 border-x border-[var(--md-outline)] md-glass text-center"
             >
               500 m
             </div>
@@ -537,228 +646,200 @@ function buildAppShell(): string {
         </div>
       </main>
 
-      <!-- Panel Lateral Izquierdo (Escritorio lg+) / Hoja Inferior Deslizable 3 alturas (< lg) -->
+      <!-- Panel Lateral (Escritorio lg+) / Bottom Sheet táctil (< lg) -->
       <aside
         id="side-panel"
         class="
           fixed inset-x-0 z-30
           bottom-[calc(64px+env(safe-area-inset-bottom,0px))] lg:bottom-auto
-          h-[78dvh] lg:static lg:h-full lg:w-[410px] lg:shrink-0 lg:order-1
-          bg-white/95 dark:bg-[#171717]/95
-          backdrop-blur-xl lg:backdrop-blur-none
-          border-t lg:border-t-0 lg:border-r border-neutral-200 dark:border-neutral-800
-          rounded-t-3xl lg:rounded-none
+          h-[76dvh] lg:static lg:h-full lg:w-[392px] xl:w-[416px] lg:shrink-0 lg:order-1
+          bg-[var(--md-surface-container-lowest)]
+          border-t lg:border-t-0 lg:border-r border-[var(--md-outline-variant)]/45
+          rounded-t-[28px] lg:rounded-none
           flex flex-col
-          shadow-2xl lg:shadow-none
           sheet-spring lg:transform-none!
         "
       >
-        <!-- 1. Cabecera superior limpia en Escritorio (logotipo + Volver a la Suite) -->
-        <div class="hidden lg:flex items-center justify-between gap-3 px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
-          <a
-            href="${import.meta.env.BASE_URL}"
-            id="brand-reset"
-            aria-label="${APP_NAME} — Inicio"
-            title="${APP_NAME}"
-            class="inline-flex items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white active:scale-[0.98] ui-transition"
-          >
-            <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
-          </a>
-          ${renderSuiteBackLink('min-h-[44px] px-3')}
-        </div>
-
-        <!-- Tirador superior táctil + barra de título breve y dato meta tabular en Móvil -->
-        <div
-          id="mobile-sheet-drag-zone"
-          class="lg:hidden shrink-0 touch-none select-none cursor-grab active:cursor-grabbing px-4 pt-2.5 pb-2.5 border-b border-neutral-200 dark:border-neutral-800"
-        >
-          <div class="mx-auto h-1.5 w-11 rounded-full bg-neutral-300 dark:bg-neutral-700 mb-2"></div>
-          <div class="flex items-center justify-between gap-3">
-            <span id="sheet-title" class="text-sm font-bold text-neutral-950 dark:text-white truncate">Explorar</span>
-            <span id="sheet-meta" class="text-xs font-mono-num text-neutral-500 dark:text-neutral-400 shrink-0">Granada</span>
+        <!-- Cabecera limpia en Escritorio -->
+        <div class="hidden lg:flex items-center justify-between gap-3 px-4 pt-4 pb-2 shrink-0">
+          <div class="min-w-0">
+            <h1 id="desktop-panel-title" class="text-lg font-bold tracking-tight text-[var(--md-on-surface)] truncate">Explorar</h1>
+            <p id="desktop-panel-meta" class="text-xs font-mono-num text-[var(--md-on-surface-variant)] truncate">Granada · Red de transporte</p>
           </div>
         </div>
 
-        <!-- Buscador limpio -->
-        <div id="panel-search-wrap" class="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+        <!-- Tirador táctil + título breve en Móvil / Tablet -->
+        <div
+          id="mobile-sheet-drag-zone"
+          class="lg:hidden shrink-0 touch-none select-none cursor-grab active:cursor-grabbing px-4 pt-2.5 pb-2.5 border-b border-[var(--md-outline-variant)]/40"
+        >
+          <div class="mx-auto h-1 w-10 rounded-full bg-[var(--md-outline-variant)] mb-2"></div>
+          <div class="flex items-center justify-between gap-3">
+            <span id="sheet-title" class="text-[15px] font-bold text-[var(--md-on-surface)] truncate">Explorar</span>
+            <span id="sheet-meta" class="text-xs font-mono-num text-[var(--md-on-surface-variant)] shrink-0">Granada</span>
+          </div>
+        </div>
+
+        <!-- Buscador limpio en forma de píldora M3 -->
+        <div id="panel-search-wrap" class="px-4 py-3 shrink-0">
           <div class="relative flex items-center">
-            <span class="text-neutral-500 dark:text-neutral-400 absolute left-3.5 pointer-events-none">${svgIcon('search', 'w-4 h-4')}</span>
+            <span class="text-[var(--md-on-surface-variant)] absolute left-4 pointer-events-none">${svgIcon('search', 'w-4 h-4', 16)}</span>
             <input
               id="search-input"
               type="search"
               autocomplete="off"
               placeholder="Buscar parada, código o línea..."
-              class="w-full min-h-[44px] pl-10 pr-11 py-2 text-sm font-medium rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] text-neutral-950 dark:text-neutral-100 placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none ui-transition"
+              class="w-full min-h-[46px] pl-11 pr-11 py-2 text-sm font-medium rounded-full bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/50 focus:border-[var(--md-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]/30 md-transition"
             />
             <button
               id="search-clear"
               type="button"
               aria-label="Limpiar búsqueda"
-              class="hidden absolute right-1 min-w-[44px] min-h-[44px] items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white rounded-xl cursor-pointer active:scale-[0.98] ui-transition"
+              class="hidden absolute right-1 min-w-[44px] min-h-[44px] items-center justify-center text-[var(--md-on-surface-variant)] hover:text-[var(--md-on-surface)] rounded-full cursor-pointer active:scale-[0.96] md-transition"
             >
-              ${svgIcon('close', 'w-4 h-4')}
+              ${svgIcon('close', 'w-4 h-4', 16)}
             </button>
           </div>
         </div>
 
-        <!-- 2. Cuerpo central con scroll interno discreto (.native-scroll) -->
-        <div id="panel-body" class="flex-1 overflow-y-auto native-scroll px-4 py-3 pb-8 lg:pb-4">
-          <div class="py-12 text-center text-sm font-medium text-neutral-500 dark:text-neutral-400">Cargando red de transporte de Granada...</div>
+        <!-- Cuerpo desplazable (scroll oculto en móvil, barra fina M3 opcional en escritorio) -->
+        <div id="panel-body" class="flex-1 overflow-y-auto native-scroll lg:md-scrollbar px-4 py-2 pb-10 lg:pb-6">
+          <div class="py-12 text-center text-sm font-medium text-[var(--md-on-surface-variant)]">Cargando red de transporte de Granada...</div>
         </div>
 
-        <!-- 3. Barra inferior fija dentro del panel lateral en Escritorio (grid-cols-3) -->
-        <nav
-          aria-label="Navegación principal escritorio"
-          class="hidden lg:grid grid-cols-3 gap-1 p-1.5 shrink-0 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f]"
-        >
-          <button
-            type="button"
-            data-nav="explorar"
-            class="nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer"
-          >
-            ${svgIcon('compass', 'w-4 h-4')}
-            <span>Explorar</span>
-          </button>
-          <button
-            type="button"
-            data-nav="lineas"
-            class="nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer"
-          >
-            ${svgIcon('bus', 'w-4 h-4')}
-            <span>Líneas</span>
-          </button>
-          <button
-            type="button"
-            data-nav="favoritos"
-            class="nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer"
-          >
-            ${svgIcon('star', 'w-4 h-4')}
-            <span>Favoritos</span>
-          </button>
-        </nav>
-
-        <!-- Footer permanente escritorio con acceso directo a Ko-fi -->
-        <footer class="hidden lg:flex items-center justify-between gap-3 px-4 py-2 shrink-0 border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717]">
-          <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${APP_NAME}</span>
+        <!-- Pie discreto en escritorio -->
+        <footer class="hidden lg:flex items-center justify-between gap-3 px-4 py-2.5 shrink-0 border-t border-[var(--md-outline-variant)]/40 bg-[var(--md-surface-container-low)]/60">
+          <span class="text-xs font-medium text-[var(--md-on-surface-variant)] truncate">${APP_NAME}</span>
           <a
             href="${KOFI_URL}"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Donación en Ko-fi"
-            class="min-h-[44px] px-3.5 rounded-xl inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition"
+            class="min-h-[38px] px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
           >
-            ${svgIcon('kofi', 'w-4 h-4')}
+            ${svgIcon('kofi', 'w-4 h-4', 16)}
             <span>Donación</span>
           </a>
         </footer>
       </aside>
 
-      <!-- Barra inferior fija móvil (< lg) -->
+      <!-- Bottom Navigation Bar fija en Móvil y Tablet (< lg) -->
       <nav
         aria-label="Pestañas principales"
-        class="lg:hidden fixed inset-x-0 bottom-0 z-40 h-[calc(64px+env(safe-area-inset-bottom,0px))] pb-safe grid grid-cols-3 bg-white/95 dark:bg-[#171717]/95 backdrop-blur-xl border-t border-neutral-200 dark:border-neutral-800"
+        class="lg:hidden fixed inset-x-0 bottom-0 z-40 h-[calc(64px+env(safe-area-inset-bottom,0px))] pb-safe grid grid-cols-4 md-glass border-t border-[var(--md-outline-variant)]/45"
       >
         <button
           type="button"
           data-nav="explorar"
-          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer"
+          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
         >
-          ${svgIcon('compass', 'w-5 h-5')}
+          <span class="nav-pill-mob w-14 h-7 rounded-full flex items-center justify-center md-transition">${svgIcon('compass', 'w-5 h-5', 20)}</span>
           <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Explorar</span>
         </button>
         <button
           type="button"
-          data-nav="lineas"
-          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer"
+          data-nav-planner="true"
+          class="nav-planner-btn-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
         >
-          ${svgIcon('bus', 'w-5 h-5')}
+          <span class="nav-pill-mob w-14 h-7 rounded-full flex items-center justify-center md-transition">${svgIcon('routes', 'w-5 h-5', 20)}</span>
+          <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Rutas</span>
+        </button>
+        <button
+          type="button"
+          data-nav="lineas"
+          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+        >
+          <span class="nav-pill-mob w-14 h-7 rounded-full flex items-center justify-center md-transition">${svgIcon('bus', 'w-5 h-5', 20)}</span>
           <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Líneas</span>
         </button>
         <button
           type="button"
           data-nav="favoritos"
-          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer"
+          class="nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
         >
-          ${svgIcon('star', 'w-5 h-5')}
+          <span class="nav-pill-mob w-14 h-7 rounded-full flex items-center justify-center md-transition">${svgIcon('star', 'w-5 h-5', 20)}</span>
           <span class="text-[11px] font-semibold leading-none whitespace-nowrap">Favoritos</span>
         </button>
       </nav>
 
-      <!-- Modal Selector a Pantalla Completa -->
+      <!-- Modal Selector Rápido (Bottom Sheet en móvil, Diálogo centrado en escritorio) -->
       <div
         id="quick-modal"
-        class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md pt-safe pb-safe"
+        class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--md-scrim)] backdrop-blur-sm sm:p-6 pt-safe"
         role="dialog"
         aria-modal="true"
         aria-label="Selector rápido de paradas y líneas"
       >
-        <div class="mx-auto w-full max-w-4xl flex flex-col h-full px-4 py-3">
-          <!-- Cabecera modal: logotipo + Volver a la Suite + botón de cierre -->
-          <div class="flex items-center justify-between gap-3 pb-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
-            <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
-            <div class="flex items-center gap-2 shrink-0">
-              ${renderSuiteBackLink('min-h-[44px] px-3')}
-              <button
-                id="quick-modal-close"
-                type="button"
-                aria-label="Cerrar selector"
-                class="h-11 w-11 rounded-xl flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
-              >
-                ${svgIcon('close', 'w-5 h-5')}
-              </button>
+        <div class="w-full sm:max-w-2xl max-h-[90dvh] sm:max-h-[82dvh] flex flex-col bg-[var(--md-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--md-outline-variant)]/45 overflow-hidden pb-safe">
+          <div class="sm:hidden mx-auto mt-2.5 h-1 w-10 rounded-full bg-[var(--md-outline-variant)] shrink-0"></div>
+          <div class="flex items-center justify-between gap-3 px-4 sm:px-6 pt-3.5 pb-3 border-b border-[var(--md-outline-variant)]/40 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="${logoSrc}" alt="${APP_NAME}" width="36" height="36" class="h-9 w-9 rounded-xl object-cover shrink-0 border border-[var(--md-outline-variant)]/40" />
+              <div class="min-w-0">
+                <h2 class="text-base font-bold text-[var(--md-on-surface)] truncate">Buscar en Granada</h2>
+                <p class="text-xs text-[var(--md-on-surface-variant)] truncate">Paradas, códigos, municipios y líneas</p>
+              </div>
             </div>
+            <button
+              id="quick-modal-close"
+              type="button"
+              aria-label="Cerrar selector"
+              class="h-11 w-11 rounded-full flex items-center justify-center bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+            >
+              ${svgIcon('close', 'w-5 h-5', 20)}
+            </button>
           </div>
 
-          <!-- Buscador superior limpio -->
-          <div class="py-3 shrink-0">
+          <div class="px-4 sm:px-6 py-3 shrink-0">
             <div class="relative flex items-center">
-              <span class="text-neutral-500 dark:text-neutral-400 absolute left-3.5 pointer-events-none">${svgIcon('search', 'w-4 h-4')}</span>
+              <span class="text-[var(--md-on-surface-variant)] absolute left-4 pointer-events-none">${svgIcon('search', 'w-4 h-4', 16)}</span>
               <input
                 id="quick-modal-search"
                 type="search"
                 autocomplete="off"
                 placeholder="Buscar parada, código, municipio o línea..."
-                class="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-white dark:bg-[#171717] text-neutral-950 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none text-sm font-medium ui-transition"
+                class="w-full min-h-[46px] pl-11 pr-4 rounded-full bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/50 focus:border-[var(--md-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]/30 text-sm font-medium md-transition"
               />
             </div>
           </div>
 
-          <!-- Rejilla de tarjetas grid-cols-1 sm:grid-cols-2 gap-2 -->
-          <div id="quick-modal-body" class="flex-1 overflow-y-auto native-scroll pb-6"></div>
+          <div id="quick-modal-body" class="flex-1 overflow-y-auto native-scroll lg:md-scrollbar px-4 sm:px-6 pb-6"></div>
         </div>
       </div>
 
-      <!-- Modal de instalación iOS Safari -->
-      <div id="ios-install-modal" class="hidden fixed inset-0 z-50 bg-neutral-50/98 dark:bg-[#0f0f0f]/98 backdrop-blur-md pt-safe pb-safe">
-        <div class="min-h-full flex items-center justify-center p-4">
-          <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl">
-            <div class="flex items-center justify-between gap-2 mb-4">
-              <img src="${logoSrc}" alt="${APP_NAME}" class="h-11 w-11 rounded-xl object-cover grayscale shrink-0" />
-              <div class="flex items-center gap-2 shrink-0">
-                ${renderSuiteBackLink('min-h-[44px] px-3')}
-                <button
-                  id="ios-install-x"
-                  type="button"
-                  aria-label="Cerrar"
-                  class="h-11 w-11 rounded-xl flex items-center justify-center bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white active:scale-[0.98] ui-transition cursor-pointer"
-                >
-                  ${svgIcon('close', 'w-5 h-5')}
-                </button>
-              </div>
-            </div>
-            <h3 class="text-base font-bold text-neutral-950 dark:text-white">Instalar en iPhone o iPad</h3>
-            <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-              1. Pulsa el botón <strong class="text-neutral-950 dark:text-white">Compartir</strong> en la barra inferior de Safari.<br />
-              2. Desliza y elige <strong class="text-neutral-950 dark:text-white">Añadir a pantalla de inicio</strong>.
-            </p>
+      <!-- Modal de instalación iOS Safari (Bottom Sheet en móvil, Diálogo en escritorio) -->
+      <div
+        id="ios-install-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Instalar en iPhone o iPad"
+        class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--md-scrim)] backdrop-blur-sm sm:p-6 pt-safe"
+      >
+        <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] bg-[var(--md-surface)] border border-[var(--md-outline-variant)]/45 p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6">
+          <div class="sm:hidden mx-auto -mt-3 mb-4 h-1 w-10 rounded-full bg-[var(--md-outline-variant)]"></div>
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <img src="${logoSrc}" alt="${APP_NAME}" width="44" height="44" class="h-11 w-11 rounded-2xl object-cover shrink-0 border border-[var(--md-outline-variant)]/40" />
             <button
-              id="ios-install-close"
+              id="ios-install-x"
               type="button"
-              class="mt-5 w-full min-h-[44px] rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-sm font-semibold active:scale-[0.98] ui-transition cursor-pointer"
+              aria-label="Cerrar"
+              class="h-11 w-11 rounded-full flex items-center justify-center bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              Entendido
+              ${svgIcon('close', 'w-5 h-5', 20)}
             </button>
           </div>
+          <h3 class="text-base font-bold text-[var(--md-on-surface)]">Instalar en iPhone o iPad</h3>
+          <p class="mt-2 text-sm text-[var(--md-on-surface-variant)] leading-relaxed">
+            1. Pulsa el botón <strong class="text-[var(--md-on-surface)]">Compartir</strong> en la barra inferior de Safari.<br />
+            2. Desliza y elige <strong class="text-[var(--md-on-surface)]">Añadir a pantalla de inicio</strong>.
+          </p>
+          <button
+            id="ios-install-close"
+            type="button"
+            class="mt-5 w-full min-h-[44px] rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-sm font-semibold active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+          >
+            Entendido
+          </button>
         </div>
       </div>
 
@@ -767,14 +848,14 @@ function buildAppShell(): string {
         id="kofi-floating"
         role="region"
         aria-label="Apoyar el proyecto"
-        class="hidden fixed z-40 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] inset-x-3 sm:left-auto sm:right-4 sm:w-[360px] lg:left-[426px] lg:right-auto lg:bottom-16 rounded-2xl bg-white/95 dark:bg-[#171717]/95 backdrop-blur-xl shadow-2xl ring-1 ring-black/10 dark:ring-white/15 p-3.5"
+        class="hidden fixed z-40 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] inset-x-3 sm:left-auto sm:right-4 sm:w-[360px] lg:left-[504px] xl:left-[528px] lg:right-auto lg:bottom-5 rounded-[24px] bg-[var(--md-surface-container)] border border-[var(--md-outline-variant)]/55 p-4"
       >
         <div class="flex items-start justify-between gap-2">
           <div class="flex items-start gap-2.5 min-w-0">
-            <span class="mt-0.5 text-neutral-950 dark:text-white shrink-0">${svgIcon('kofi', 'w-5 h-5')}</span>
+            <span class="mt-0.5 text-[var(--md-primary)] shrink-0">${svgIcon('kofi', 'w-5 h-5', 20)}</span>
             <div class="min-w-0">
-              <p class="text-sm font-bold text-neutral-950 dark:text-white leading-snug">Apoya ${APP_NAME}</p>
-              <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+              <p class="text-sm font-bold text-[var(--md-on-surface)] leading-snug">Apoya ${APP_NAME}</p>
+              <p class="mt-0.5 text-xs text-[var(--md-on-surface-variant)] leading-relaxed">
                 Si te ayuda en tu día a día, puedes invitarme a un café para mantenerlo gratis y actualizado.
               </p>
             </div>
@@ -783,16 +864,16 @@ function buildAppShell(): string {
             id="kofi-close"
             type="button"
             aria-label="Cerrar aviso de donación"
-            class="h-11 w-11 -mr-1.5 -mt-1.5 rounded-xl flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] hover:text-neutral-950 dark:hover:text-white shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+            class="h-11 w-11 -mr-1.5 -mt-1.5 rounded-full flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] shrink-0 active:scale-[0.97] md-transition cursor-pointer"
           >
-            ${svgIcon('close', 'w-4 h-4')}
+            ${svgIcon('close', 'w-4 h-4', 16)}
           </button>
         </div>
         <div class="mt-3 flex items-center justify-end gap-2">
           <button
             id="kofi-dismiss"
             type="button"
-            class="min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+            class="min-h-[40px] px-4 rounded-full bg-[var(--md-surface-container-lowest)] border border-[var(--md-outline-variant)]/50 text-xs font-semibold text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer"
           >
             Ahora no
           </button>
@@ -801,20 +882,20 @@ function buildAppShell(): string {
             href="${KOFI_URL}"
             target="_blank"
             rel="noopener noreferrer"
-            class="min-h-[44px] px-4 rounded-xl inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold active:scale-[0.98] ui-transition"
+            class="min-h-[40px] px-4 rounded-full inline-flex items-center gap-1.5 bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-xs font-semibold active:scale-[0.97] md-transition"
           >
-            ${svgIcon('kofi', 'w-4 h-4')}
+            ${svgIcon('kofi', 'w-4 h-4', 16)}
             <span>Donación</span>
           </a>
         </div>
       </div>
 
-      <!-- Toast de feedback sin bloqueo -->
+      <!-- Toast de feedback M3 -->
       <div
         id="app-toast"
         role="status"
         aria-live="polite"
-        class="pointer-events-none hidden fixed top-[172px] lg:top-[120px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold shadow-xl whitespace-nowrap"
+        class="pointer-events-none hidden fixed top-[168px] lg:top-[128px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-[var(--md-on-surface)] text-[var(--md-surface)] text-xs font-semibold whitespace-nowrap"
       ></div>
     </div>
   `;
@@ -828,15 +909,16 @@ async function bootstrap() {
   initServiceWorker();
 
   const pwaInstallBtn = document.getElementById('pwa-install-btn') as HTMLButtonElement;
+  const pwaInstallBtnRail = document.getElementById('pwa-install-btn-rail') as HTMLButtonElement;
   const iosModal = document.getElementById('ios-install-modal') as HTMLElement;
   const iosCloseBtn = document.getElementById('ios-install-close') as HTMLButtonElement;
-  initPWAInstall(pwaInstallBtn, iosModal, iosCloseBtn);
+  initPWAInstall([pwaInstallBtn, pwaInstallBtnRail].filter(Boolean), iosModal, iosCloseBtn);
   document.getElementById('ios-install-x')?.addEventListener('click', () => {
     iosModal.classList.add('hidden');
   });
   const onlineStatus = initOnlineStatus(document.getElementById('offline-banner') as HTMLElement);
 
-  const savedTheme = localStorage.getItem(THEME_KEY);
+  const savedTheme = localStorage.getItem(THEME_KEY) || localStorage.getItem(LEGACY_THEME_KEY);
   const initialDark =
     savedTheme === 'dark' ||
     (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -1021,10 +1103,14 @@ async function bootstrap() {
   const applyTheme = (dark: boolean) => {
     state.darkTheme = dark;
     document.documentElement.classList.toggle('dark', dark);
-    document.getElementById('theme-icon-moon')?.classList.toggle('hidden', dark);
-    document.getElementById('theme-icon-sun')?.classList.toggle('hidden', !dark);
+    document.querySelectorAll('.theme-icon-moon').forEach((el) => el.classList.toggle('hidden', dark));
+    document.querySelectorAll('.theme-icon-sun').forEach((el) => el.classList.toggle('hidden', !dark));
     const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.content = dark ? '#0f0f0f' : '#f5f5f5';
+    if (themeMeta) themeMeta.content = dark ? '#0e1514' : '#f4fbf9';
+    const appleMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-status-bar-style"]'
+    );
+    if (appleMeta) appleMeta.content = dark ? 'black-translucent' : 'default';
     try {
       localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
     } catch {
@@ -1631,70 +1717,101 @@ async function bootstrap() {
     }
   };
 
+  const desktopPanelTitleEl = document.getElementById('desktop-panel-title');
+  const desktopPanelMetaEl = document.getElementById('desktop-panel-meta');
+
   const syncHeaderAndSheetMeta = () => {
     const searchWrap = document.getElementById('panel-search-wrap');
     if (searchWrap) {
       searchWrap.classList.toggle('hidden', state.plannerOpen);
     }
 
+    const setTitles = (title: string, meta: string, quick: string) => {
+      sheetTitleEl.textContent = title;
+      sheetMetaEl.textContent = meta;
+      if (desktopPanelTitleEl) desktopPanelTitleEl.textContent = title;
+      if (desktopPanelMetaEl) desktopPanelMetaEl.textContent = meta;
+      quickSelectorLabel.textContent = quick;
+    };
+
     if (state.plannerOpen) {
       const selectedIt = state.plannerItineraries[state.plannerSelectedIdx];
-      sheetTitleEl.textContent = 'Cómo llegar';
-      sheetMetaEl.textContent = selectedIt
-        ? `~${selectedIt.totalMinutes} min`
-        : state.plannerPickTarget
-          ? 'Toca el mapa'
-          : 'Bus + Metro';
-      quickSelectorLabel.textContent = 'Cómo llegar · Granada';
+      setTitles(
+        'Cómo llegar',
+        selectedIt
+          ? `~${selectedIt.totalMinutes} min · Bus + Metro`
+          : state.plannerPickTarget
+            ? 'Toca el mapa'
+            : 'Bus + Metro',
+        'Cómo llegar · Granada'
+      );
       return;
     }
 
     if (state.selectedStop) {
-      sheetTitleEl.textContent = state.selectedStop.name;
-      sheetMetaEl.textContent = `${modeLabel(state.selectedStop.mode)} · ${state.selectedStop.code}`;
-      quickSelectorLabel.textContent = `${state.selectedStop.name} · Cód. ${state.selectedStop.code}`;
+      setTitles(
+        state.selectedStop.name,
+        `${modeLabel(state.selectedStop.mode)} · ${state.selectedStop.code}`,
+        `${state.selectedStop.name} · Cód. ${state.selectedStop.code}`
+      );
       return;
     }
     if (state.selectedRoute) {
-      sheetTitleEl.textContent = `Línea ${state.selectedRoute.id}`;
-      sheetMetaEl.textContent = modeLabel(state.selectedRoute.mode);
-      quickSelectorLabel.textContent = `Línea ${state.selectedRoute.id} · ${state.selectedRoute.name}`;
+      setTitles(
+        `Línea ${state.selectedRoute.id}`,
+        modeLabel(state.selectedRoute.mode),
+        `Línea ${state.selectedRoute.id} · ${state.selectedRoute.name}`
+      );
       return;
     }
 
-    if (state.tab === 'lineas') {
-      const count = state.routes.filter((r) => matchesMode(r.mode)).length;
-      sheetTitleEl.textContent = 'Líneas';
-      sheetMetaEl.textContent = `${count} líneas`;
-    } else if (state.tab === 'favoritos') {
-      const count = getOrderedFavoriteStops(true).length;
-      sheetTitleEl.textContent = 'Favoritos';
-      sheetMetaEl.textContent = `${count} guardadas`;
-    } else {
-      const count = state.stops.filter((s) => matchesMode(s.mode)).length;
-      sheetTitleEl.textContent = state.userPos ? 'Cerca de ti' : 'Explorar';
-      sheetMetaEl.textContent = count > 0 ? `${count} paradas` : 'Granada';
-    }
-
-    quickSelectorLabel.textContent =
+    const quick =
       state.modeFilter === 'todos'
         ? 'Granada · Buscar parada o línea'
         : `${modeLabel(state.modeFilter)} · Buscar`;
+
+    if (state.tab === 'lineas') {
+      const count = state.routes.filter((r) => matchesMode(r.mode)).length;
+      setTitles('Líneas', `${count} líneas`, quick);
+    } else if (state.tab === 'favoritos') {
+      const count = getOrderedFavoriteStops(true).length;
+      setTitles('Favoritos', `${count} guardadas`, quick);
+    } else {
+      const count = state.stops.filter((s) => matchesMode(s.mode)).length;
+      setTitles(state.userPos ? 'Cerca de ti' : 'Explorar', count > 0 ? `${count} paradas` : 'Granada', quick);
+    }
   };
 
   const updateNavAndModeButtons = () => {
+    const applyRailPill = (btn: HTMLButtonElement, active: boolean, pillSelector: string, pillSize: string) => {
+      btn.setAttribute('aria-current', active ? 'page' : 'false');
+      btn.classList.toggle('text-[var(--md-on-surface)]', active);
+      btn.classList.toggle('text-[var(--md-on-surface-variant)]', !active);
+      btn.classList.toggle('hover:text-[var(--md-on-surface)]', !active);
+      const pill = btn.querySelector<HTMLElement>(pillSelector);
+      if (pill) {
+        pill.className = active
+          ? `${pillSelector.slice(1)} ${pillSize} rounded-full flex items-center justify-center md-transition bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]`
+          : `${pillSelector.slice(1)} ${pillSize} rounded-full flex items-center justify-center md-transition text-current group-hover:bg-[var(--md-surface-container-high)]`;
+      }
+    };
+
     document.querySelectorAll<HTMLButtonElement>('.nav-link').forEach((btn) => {
-      const active = btn.dataset.nav === state.tab;
-      btn.className = active
-        ? 'nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200'
-        : 'nav-link min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold active:scale-[0.98] ui-transition cursor-pointer text-neutral-500 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white';
+      const active = !state.plannerOpen && btn.dataset.nav === state.tab;
+      applyRailPill(btn, active, '.nav-pill', 'w-14 h-8');
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.nav-planner-btn').forEach((btn) => {
+      applyRailPill(btn, state.plannerOpen, '.nav-pill', 'w-14 h-8');
     });
 
     document.querySelectorAll<HTMLButtonElement>('.nav-link-mob').forEach((btn) => {
-      const active = btn.dataset.nav === state.tab;
-      btn.className = active
-        ? 'nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer text-neutral-950 dark:text-white'
-        : 'nav-link-mob min-h-[44px] flex flex-col items-center justify-center gap-1 active:scale-[0.98] ui-transition cursor-pointer text-neutral-500 dark:text-neutral-400';
+      const active = !state.plannerOpen && btn.dataset.nav === state.tab;
+      applyRailPill(btn, active, '.nav-pill-mob', 'w-14 h-7');
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.nav-planner-btn-mob').forEach((btn) => {
+      applyRailPill(btn, state.plannerOpen, '.nav-pill-mob', 'w-14 h-7');
     });
 
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
@@ -1704,10 +1821,10 @@ async function bootstrap() {
 
       if (active) {
         btn.className =
-          'mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer bg-neutral-900 text-white dark:bg-white dark:text-neutral-950';
+          'mode-btn min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.97] md-transition cursor-pointer bg-[var(--md-primary)] text-[var(--md-on-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]';
       } else {
         btn.className =
-          'mode-btn min-h-[44px] px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-[#1c1c1c]';
+          'mode-btn min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 active:scale-[0.97] md-transition cursor-pointer text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]';
       }
     });
 
@@ -1721,7 +1838,7 @@ async function bootstrap() {
     size: 'compact' | 'normal' | 'large' = 'normal'
   ) => {
     const bg = modeAccentColor(mode);
-    const fg = mode === 'metro' ? '#0a0a0a' : '#ffffff';
+    const fg = mode === 'metro' ? '#0a1a08' : '#ffffff';
     const sizeCls =
       size === 'large'
         ? 'min-w-[3rem] h-10 px-2.5 rounded-xl text-sm font-bold'
@@ -1753,19 +1870,19 @@ async function bootstrap() {
       <button
         type="button"
         data-stop-key="${escapeHtml(key)}"
-        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--md-surface-container-low)] active:scale-[0.99] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)]"
       >
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2.5">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotColor}"></span>
-            <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(stop.name)}</span>
+            <span class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(stop.name)}</span>
           </div>
-          <div class="mt-0.5 pl-5 text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">
+          <div class="mt-0.5 pl-5 text-xs text-[var(--md-on-surface-variant)] truncate font-mono-num">
             ${escapeHtml(metaParts.join(' · '))}
           </div>
         </div>
-        <span class="text-neutral-500 dark:text-neutral-400 shrink-0">
-          ${isFav ? `<span class="text-neutral-950 dark:text-white">${svgIcon('star-filled', 'w-4 h-4')}</span>` : svgIcon('chevron-right', 'w-4 h-4')}
+        <span class="text-[var(--md-on-surface-variant)] shrink-0">
+          ${isFav ? `<span class="text-[var(--md-primary)]">${svgIcon('star-filled', 'w-4 h-4', 16)}</span>` : svgIcon('chevron-right', 'w-4 h-4', 16)}
         </span>
       </button>
     `;
@@ -1789,14 +1906,17 @@ async function bootstrap() {
     if (showLivePreview) {
       if (!preview || (preview.loading && !preview.result)) {
         previewHtml = `
-          <div class="mt-2.5 pl-5 text-xs text-neutral-500 dark:text-neutral-400">
+          <div class="mt-2.5 pl-5 text-xs text-[var(--md-on-surface-variant)]">
             Consultando próximas salidas...
           </div>
         `;
       } else if (preview.result) {
         const res = preview.result;
         const nextItems = res.arrivals.slice(0, 2);
-        const statusLabel = res.source !== 'realtime' ? 'Offline' : 'Online';
+        const isLive = res.source === 'realtime';
+        const statusHtml = isLive
+          ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-success)] shrink-0">${svgIcon('wifi', 'w-3 h-3', 12)}<span>Online</span></span>`
+          : `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-warning)] shrink-0">${svgIcon('wifi-off', 'w-3 h-3', 12)}<span>Offline</span></span>`;
 
         if (nextItems.length > 0) {
           previewHtml = `
@@ -1805,7 +1925,7 @@ async function bootstrap() {
                 ${nextItems
                   .map(
                     (item) => `
-                  <span class="inline-flex items-center gap-2 text-xs font-semibold text-neutral-950 dark:text-white font-mono-num">
+                  <span class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--md-on-surface)] font-mono-num">
                     ${renderLineBadge(item.lineId, stop.mode, 'compact')}
                     <span>${escapeHtml(formatMinutes(item.minutes))}</span>
                   </span>
@@ -1813,14 +1933,14 @@ async function bootstrap() {
                   )
                   .join('')}
               </div>
-              <span class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 shrink-0">${statusLabel}</span>
+              ${statusHtml}
             </div>
           `;
         } else {
           previewHtml = `
-            <div class="mt-2.5 pl-5 flex items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+            <div class="mt-2.5 pl-5 flex items-center justify-between gap-2 text-xs text-[var(--md-on-surface-variant)]">
               <span>Sin salidas próximas ahora</span>
-              <span class="text-[11px] font-medium shrink-0">${statusLabel}</span>
+              ${statusHtml}
             </div>
           `;
         }
@@ -1829,7 +1949,7 @@ async function bootstrap() {
 
     const labelEditorHtml = isEditingLabel
       ? `
-        <div class="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800 flex flex-wrap items-center gap-1.5">
+        <div class="mt-3 pt-3 border-t border-[var(--md-outline-variant)]/35 flex flex-wrap items-center gap-1.5">
           ${PRESET_FAV_LABELS.map((preset) => {
             const active = normalizeText(labelText) === normalizeText(preset);
             return `
@@ -1837,20 +1957,20 @@ async function bootstrap() {
                 type="button"
                 data-fav-preset-key="${escapeHtml(key)}"
                 data-fav-preset-val="${escapeHtml(preset)}"
-                class="fav-preset-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ui-transition ${
+                class="fav-preset-btn min-h-[40px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
                   active
-                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                    : 'bg-neutral-50 text-neutral-900 border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-200 dark:border-neutral-800 dark:hover:bg-[#1c1c1c]'
+                    ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/40'
+                    : 'bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] border-[var(--md-outline-variant)]/45 hover:bg-[var(--md-surface-container-high)]'
                 }"
               >
-                ${svgIcon(favLabelIconName(preset), 'w-3.5 h-3.5')}
+                ${svgIcon(favLabelIconName(preset), 'w-3.5 h-3.5', 14)}
                 <span>${preset}</span>
               </button>
             `;
           }).join('')}
           ${
             labelText
-              ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-neutral-50 text-neutral-700 border border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-300 dark:border-neutral-800 dark:hover:bg-[#1c1c1c] cursor-pointer active:scale-[0.98] ui-transition">Quitar</button>`
+              ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[40px] px-3.5 rounded-full text-xs font-semibold bg-[var(--md-surface-container-low)] text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/45 hover:bg-[var(--md-surface-container-high)] cursor-pointer active:scale-[0.97] md-transition">Quitar</button>`
               : ''
           }
           <form data-fav-custom-form="${escapeHtml(key)}" class="fav-custom-form flex items-center gap-2 w-full mt-1.5">
@@ -1859,9 +1979,9 @@ async function bootstrap() {
               maxlength="24"
               value="${escapeHtml(labelText)}"
               placeholder="Etiqueta personalizada..."
-              class="fav-custom-input flex-1 min-h-[44px] px-3 rounded-xl text-sm font-medium bg-neutral-50 dark:bg-[#0f0f0f] text-neutral-950 dark:text-white border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-neutral-950 dark:focus:border-white"
+              class="fav-custom-input flex-1 min-h-[44px] px-4 rounded-full text-sm font-medium bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/50 focus:outline-none focus:border-[var(--md-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]/30"
             />
-            <button type="submit" class="min-h-[44px] px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] ui-transition">Guardar</button>
+            <button type="submit" class="min-h-[44px] px-5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-xs font-semibold cursor-pointer active:scale-[0.97] md-transition">Guardar</button>
           </form>
         </div>
       `
@@ -1873,14 +1993,14 @@ async function bootstrap() {
           <button
             type="button"
             data-stop-key="${escapeHtml(key)}"
-            class="stop-row min-w-0 min-h-[44px] flex-1 text-left active:scale-[0.99] ui-transition cursor-pointer"
+            class="stop-row min-w-0 min-h-[44px] flex-1 text-left rounded-xl active:scale-[0.99] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
           >
             <div class="flex items-center gap-2.5">
               <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotColor}"></span>
-              ${favInfo ? `<span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon(favInfo.iconName, 'w-3.5 h-3.5')}</span>` : ''}
-              <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(stop.name)}</span>
+              ${favInfo ? `<span class="text-[var(--md-primary)] shrink-0">${svgIcon(favInfo.iconName, 'w-3.5 h-3.5', 14)}</span>` : ''}
+              <span class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(stop.name)}</span>
             </div>
-            <div class="mt-0.5 pl-5 text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">
+            <div class="mt-0.5 pl-5 text-xs text-[var(--md-on-surface-variant)] truncate font-mono-num">
               ${escapeHtml(metaParts.join(' · '))}
             </div>
           </button>
@@ -1891,12 +2011,12 @@ async function bootstrap() {
               type="button"
               data-fav-edit-key="${escapeHtml(key)}"
               aria-label="Editar etiqueta de favorita"
-              class="fav-edit-btn min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 cursor-pointer active:scale-[0.98] ui-transition"
+              class="fav-edit-btn min-h-[40px] px-3.5 rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] text-xs font-semibold hover:opacity-90 shrink-0 cursor-pointer active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
               ${favInfo ? 'Editar' : '+ Etiqueta'}
             </button>
           `
-              : `<span class="min-h-[44px] inline-flex items-center text-neutral-950 dark:text-white shrink-0">${svgIcon('star-filled', 'w-4 h-4')}</span>`
+              : `<span class="min-h-[44px] inline-flex items-center text-[var(--md-primary)] shrink-0">${svgIcon('star-filled', 'w-4 h-4', 16)}</span>`
           }
         </div>
         ${previewHtml}
@@ -1910,20 +2030,20 @@ async function bootstrap() {
       <button
         type="button"
         data-route-key="${escapeHtml(routeKey(route))}"
-        class="route-row w-full min-h-[62px] py-3 px-4 flex items-center gap-3.5 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+        class="route-row w-full min-h-[62px] py-3 px-4 flex items-center gap-3.5 text-left hover:bg-[var(--md-surface-container-low)] active:scale-[0.99] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)]"
       >
         ${renderLineBadge(route.id, route.mode)}
         <div class="min-w-0 flex-1">
-          <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(route.name)}</div>
-          <div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">${escapeHtml(modeLabel(route.mode))}</div>
+          <div class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(route.name)}</div>
+          <div class="mt-0.5 text-xs text-[var(--md-on-surface-variant)]">${escapeHtml(modeLabel(route.mode))}</div>
         </div>
-        <span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+        <span class="text-[var(--md-on-surface-variant)] shrink-0">${svgIcon('chevron-right', 'w-4 h-4', 16)}</span>
       </button>
     `;
   };
 
   const renderArrivalRows = (items: StopArrivalsResult['arrivals'], mode: TransitMode, isTheoretical = false) =>
-    `<div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">${items
+    `<div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">${items
       .map((a) => {
         const urgent = !isTheoretical && a.minutes <= 2;
         const subMeta: string[] = [];
@@ -1935,19 +2055,19 @@ async function bootstrap() {
         <div class="flex items-center gap-3.5 min-w-0">
           ${renderLineBadge(a.lineId, mode, 'large')}
           <div class="min-w-0">
-            <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(a.destination)}</div>
+            <div class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(a.destination)}</div>
             ${
               subMeta.length > 0
-                ? `<div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 font-mono-num">${escapeHtml(subMeta.join(' · '))}</div>`
+                ? `<div class="mt-0.5 text-xs text-[var(--md-on-surface-variant)] font-mono-num">${escapeHtml(subMeta.join(' · '))}</div>`
                 : ''
             }
           </div>
         </div>
         <div class="text-right shrink-0 pl-2">
-          <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl text-base font-bold font-mono-num ${
+          <span class="inline-flex items-center justify-center px-3 py-1 rounded-full text-base font-bold font-mono-num ${
             urgent
-              ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-950'
-              : 'text-neutral-950 dark:text-white'
+              ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+              : 'text-[var(--md-on-surface)]'
           }">${escapeHtml(formatMinutes(a.minutes))}</span>
         </div>
       </div>
@@ -1967,20 +2087,23 @@ async function bootstrap() {
           : 'Consultando horarios Online...';
       arrivalsHtml = `
         <div class="space-y-2 py-2" aria-busy="true">
-          <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400">${loadingHint}</p>
-          <div class="h-[62px] rounded-xl bg-neutral-100 dark:bg-[#1c1c1c] animate-pulse"></div>
-          <div class="h-[62px] rounded-xl bg-neutral-100 dark:bg-[#1c1c1c] animate-pulse"></div>
-          <div class="h-[62px] rounded-xl bg-neutral-100 dark:bg-[#1c1c1c] animate-pulse"></div>
+          <p class="text-xs font-medium text-[var(--md-on-surface-variant)]">${loadingHint}</p>
+          <div class="h-[62px] rounded-2xl md-skeleton"></div>
+          <div class="h-[62px] rounded-2xl md-skeleton"></div>
+          <div class="h-[62px] rounded-2xl md-skeleton"></div>
         </div>
       `;
     } else if (state.arrivals) {
       const { source, arrivals, gtfsDayLabel, hasGtfsData, vehicles, error } = state.arrivals;
-      const sourceText =
-        source === 'realtime'
-          ? 'Online'
-          : source === 'gtfs'
-            ? `Offline${gtfsDayLabel ? ` · ${gtfsDayLabel}` : ''}`
-            : 'Offline';
+      const isLive = source === 'realtime';
+      const sourceText = isLive
+        ? 'Online'
+        : source === 'gtfs'
+          ? `Offline${gtfsDayLabel ? ` · ${gtfsDayLabel}` : ''}`
+          : 'Offline';
+      const sourceBadgeHtml = isLive
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-success)]">${svgIcon('wifi', 'w-3.5 h-3.5', 14)}<span>${escapeHtml(sourceText)}</span></span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-warning)]">${svgIcon('wifi-off', 'w-3.5 h-3.5', 14)}<span>${escapeHtml(sourceText)}</span></span>`;
 
       if (arrivals.length === 0) {
         const emptyHint =
@@ -1988,19 +2111,19 @@ async function bootstrap() {
             ? 'No hay horarios Offline guardados todavía para esta parada.'
             : '';
         arrivalsHtml = `
-          <div class="flex items-center justify-between gap-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-2">
-            <span>${escapeHtml(sourceText)}</span>
-            <button id="btn-refresh-arrivals" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer shrink-0 inline-flex items-center gap-1.5">
-              ${svgIcon('refresh', 'w-3.5 h-3.5')}
+          <div class="flex items-center justify-between gap-2 mb-2">
+            ${sourceBadgeHtml}
+            <button id="btn-refresh-arrivals" type="button" class="min-h-[40px] px-3.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
+              ${svgIcon('refresh', 'w-3.5 h-3.5', 14)}
               <span>${state.arrivalsLoading ? 'Actualizando...' : 'Actualizar'}</span>
             </button>
           </div>
-          <div class="py-6 px-4 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-center space-y-1.5">
-            <p class="text-sm font-semibold text-neutral-950 dark:text-white">${escapeHtml(error || 'No hay salidas próximas registradas ahora mismo')}</p>
-            ${emptyHint ? `<p class="text-xs text-neutral-500 dark:text-neutral-400">${escapeHtml(emptyHint)}</p>` : ''}
+          <div class="py-6 px-4 rounded-2xl bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-center space-y-1.5">
+            <p class="text-sm font-semibold text-[var(--md-on-surface)]">${escapeHtml(error || 'No hay salidas próximas registradas ahora mismo')}</p>
+            ${emptyHint ? `<p class="text-xs text-[var(--md-on-surface-variant)]">${escapeHtml(emptyHint)}</p>` : ''}
             ${
               vehicles.length > 0
-                ? `<p class="text-xs font-semibold text-neutral-900 dark:text-white font-mono-num">${vehicles.length} vehículos activos en el mapa para esta línea.</p>`
+                ? `<p class="text-xs font-semibold text-[var(--md-primary)] font-mono-num">${vehicles.length} vehículos activos en el mapa para esta línea.</p>`
                 : ''
             }
           </div>
@@ -2008,18 +2131,16 @@ async function bootstrap() {
       } else {
         const isGtfsFallback = source === 'gtfs';
         arrivalsHtml = `
-          <div class="flex items-center justify-between gap-2 text-xs font-semibold mb-2">
-            <span class="${isGtfsFallback ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-950 dark:text-white'}">
-              ${escapeHtml(sourceText)}
-            </span>
-            <button id="btn-refresh-arrivals" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer shrink-0 inline-flex items-center gap-1.5">
-              ${svgIcon('refresh', 'w-3.5 h-3.5')}
+          <div class="flex items-center justify-between gap-2 mb-2">
+            ${sourceBadgeHtml}
+            <button id="btn-refresh-arrivals" type="button" class="min-h-[40px] px-3.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
+              ${svgIcon('refresh', 'w-3.5 h-3.5', 14)}
               <span>${state.arrivalsLoading ? 'Actualizando...' : 'Actualizar'}</span>
             </button>
           </div>
           ${
             isGtfsFallback && error
-              ? `<p class="mb-2.5 text-xs font-medium text-neutral-500 dark:text-neutral-400">${escapeHtml(error)}</p>`
+              ? `<p class="mb-2.5 text-xs font-medium text-[var(--md-on-surface-variant)]">${escapeHtml(error)}</p>`
               : ''
           }
           ${renderArrivalRows(arrivals, stop.mode, isGtfsFallback)}
@@ -2042,8 +2163,8 @@ async function bootstrap() {
     return `
       <div class="space-y-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <button id="btn-back-detail" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
-            ${svgIcon('chevron-left', 'w-4 h-4')}
+          <button id="btn-back-detail" type="button" class="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
+            ${svgIcon('chevron-left', 'w-4 h-4', 16)}
             <span>Volver</span>
           </button>
           <div class="flex items-center gap-1.5">
@@ -2052,9 +2173,9 @@ async function bootstrap() {
               target="_blank"
               rel="noopener noreferrer"
               title="Enviar parada por WhatsApp"
-              class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold active:scale-[0.98] ui-transition"
+              class="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('message', 'w-4 h-4')}
+              ${svgIcon('message', 'w-4 h-4', 16)}
               <span>WhatsApp</span>
             </a>
             <button
@@ -2065,12 +2186,16 @@ async function bootstrap() {
               data-share-url="${escapeHtml(shareUrl)}"
               title="Copiar o compartir enlace"
               aria-label="Compartir enlace de la parada"
-              class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              class="h-10 w-10 inline-flex items-center justify-center rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('share', 'w-4 h-4')}
+              ${svgIcon('share', 'w-4 h-4', 16)}
             </button>
-            <button id="btn-toggle-fav" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
-              ${isFav ? svgIcon('star-filled', 'w-4 h-4') : svgIcon('star', 'w-4 h-4')}
+            <button id="btn-toggle-fav" type="button" class="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 rounded-full border text-xs font-semibold active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
+              isFav
+                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/40'
+                : 'bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] border-[var(--md-outline-variant)]/45 hover:bg-[var(--md-surface-container-high)]'
+            }">
+              ${isFav ? svgIcon('star-filled', 'w-4 h-4', 16) : svgIcon('star', 'w-4 h-4', 16)}
               <span>${isFav ? 'Guardada' : 'Guardar'}</span>
             </button>
           </div>
@@ -2079,9 +2204,9 @@ async function bootstrap() {
         <div>
           <div class="flex items-center gap-2.5">
             <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${modeAccentColor(stop.mode)}"></span>
-            <h2 class="text-lg font-bold text-neutral-950 dark:text-white leading-snug">${escapeHtml(stop.name)}</h2>
+            <h2 class="text-lg font-bold tracking-tight text-[var(--md-on-surface)] leading-snug">${escapeHtml(stop.name)}</h2>
           </div>
-          <p class="mt-1 pl-5.5 text-xs font-mono-num text-neutral-500 dark:text-neutral-400">
+          <p class="mt-1 pl-5.5 text-xs font-mono-num text-[var(--md-on-surface-variant)]">
             ${escapeHtml(modeLabel(stop.mode))} · Parada ${escapeHtml(stop.code)}${escapeHtml(mun)}
           </p>
           ${
@@ -2100,13 +2225,13 @@ async function bootstrap() {
                     type="button"
                     data-fav-preset-key="${escapeHtml(key)}"
                     data-fav-preset-val="${escapeHtml(preset)}"
-                    class="fav-preset-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ui-transition ${
+                    class="fav-preset-btn min-h-[40px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97] md-transition ${
                       active
-                        ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                        : 'bg-neutral-50 text-neutral-900 border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-200 dark:border-neutral-800 dark:hover:bg-[#1c1c1c]'
+                        ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/40'
+                        : 'bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] border-[var(--md-outline-variant)]/45 hover:bg-[var(--md-surface-container-high)]'
                     }"
                   >
-                    ${svgIcon(favLabelIconName(preset), 'w-3.5 h-3.5')}
+                    ${svgIcon(favLabelIconName(preset), 'w-3.5 h-3.5', 14)}
                     <span>${preset}</span>
                   </button>
                 `;
@@ -2114,18 +2239,18 @@ async function bootstrap() {
               <button
                 type="button"
                 data-fav-edit-key="${escapeHtml(key)}"
-                class="fav-edit-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ui-transition ${
+                class="fav-edit-btn min-h-[40px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97] md-transition ${
                   isCustomActive || isEditingThis
-                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                    : 'bg-neutral-50 text-neutral-900 border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-200 dark:border-neutral-800 dark:hover:bg-[#1c1c1c]'
+                    ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/40'
+                    : 'bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] border-[var(--md-outline-variant)]/45 hover:bg-[var(--md-surface-container-high)]'
                 }"
               >
-                ${svgIcon(isCustomActive ? 'tag' : 'edit', 'w-3.5 h-3.5')}
+                ${svgIcon(isCustomActive ? 'tag' : 'edit', 'w-3.5 h-3.5', 14)}
                 <span>${isCustomActive ? escapeHtml(currentFavLabel) : 'Otra'}</span>
               </button>
               ${
                 currentFavLabel
-                  ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-neutral-50 text-neutral-700 border border-neutral-200 hover:bg-neutral-100 dark:bg-[#0f0f0f] dark:text-neutral-300 dark:border-neutral-800 dark:hover:bg-[#1c1c1c] cursor-pointer active:scale-[0.98] ui-transition">Quitar</button>`
+                  ? `<button type="button" data-fav-clear-key="${escapeHtml(key)}" class="fav-clear-btn min-h-[40px] px-3.5 rounded-full text-xs font-semibold bg-[var(--md-surface-container-low)] text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/45 hover:bg-[var(--md-surface-container-high)] cursor-pointer active:scale-[0.97] md-transition">Quitar</button>`
                   : ''
               }
               ${
@@ -2137,9 +2262,9 @@ async function bootstrap() {
                     maxlength="24"
                     value="${escapeHtml(currentFavLabel)}"
                     placeholder="Escribe una etiqueta personalizada..."
-                    class="fav-custom-input flex-1 min-h-[44px] px-3 rounded-xl text-sm font-medium bg-neutral-50 dark:bg-[#0f0f0f] text-neutral-950 dark:text-white border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-neutral-950 dark:focus:border-white"
+                    class="fav-custom-input flex-1 min-h-[44px] px-4 rounded-full text-sm font-medium bg-[var(--md-surface-container-low)] text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/50 focus:outline-none focus:border-[var(--md-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]/30"
                   />
-                  <button type="submit" class="min-h-[44px] px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] ui-transition">Guardar</button>
+                  <button type="submit" class="min-h-[44px] px-5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-xs font-semibold cursor-pointer active:scale-[0.97] md-transition">Guardar</button>
                 </form>
               `
                   : ''
@@ -2155,31 +2280,31 @@ async function bootstrap() {
           <button
             id="btn-stop-as-origin"
             type="button"
-            class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] inline-flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+            class="min-h-[44px] px-3.5 rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
           >
-            ${svgIcon('routes', 'w-3.5 h-3.5')}
+            ${svgIcon('routes', 'w-3.5 h-3.5', 14)}
             <span>Salir desde aquí</span>
           </button>
           <button
             id="btn-stop-as-dest"
             type="button"
-            class="min-h-[44px] px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] ui-transition cursor-pointer"
+            class="min-h-[44px] px-3.5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
           >
-            ${svgIcon('flag', 'w-3.5 h-3.5')}
+            ${svgIcon('flag', 'w-3.5 h-3.5', 14)}
             <span>Ir hasta aquí</span>
           </button>
         </div>
 
-        <div class="pt-3 border-t border-neutral-200 dark:border-neutral-800">
+        <div class="pt-3 border-t border-[var(--md-outline-variant)]/40">
           ${arrivalsHtml}
         </div>
 
         ${
           passingRoutes.length > 0
             ? `
-          <div class="pt-3 border-t border-neutral-200 dark:border-neutral-800">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">Líneas en esta parada</h3>
-            <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-t border-neutral-200 dark:border-neutral-800">
+          <div class="pt-3 border-t border-[var(--md-outline-variant)]/40">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] mb-2">Líneas en esta parada</h3>
+            <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-t border-[var(--md-outline-variant)]/45">
               ${passingRoutes.map((r) => renderRouteRow(r)).join('')}
             </div>
           </div>
@@ -2250,8 +2375,8 @@ async function bootstrap() {
     return `
       <div class="space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <button id="btn-back-detail" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
-            ${svgIcon('chevron-left', 'w-4 h-4')}
+          <button id="btn-back-detail" type="button" class="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
+            ${svgIcon('chevron-left', 'w-4 h-4', 16)}
             <span>Todas las líneas</span>
           </button>
           <div class="flex items-center gap-1.5">
@@ -2260,9 +2385,9 @@ async function bootstrap() {
               target="_blank"
               rel="noopener noreferrer"
               title="Enviar línea por WhatsApp"
-              class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold active:scale-[0.98] ui-transition"
+              class="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('message', 'w-4 h-4')}
+              ${svgIcon('message', 'w-4 h-4', 16)}
               <span>WhatsApp</span>
             </a>
             <button
@@ -2273,9 +2398,9 @@ async function bootstrap() {
               data-share-url="${escapeHtml(shareUrl)}"
               title="Copiar o compartir enlace"
               aria-label="Compartir enlace de la línea"
-              class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+              class="h-10 w-10 inline-flex items-center justify-center rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('share', 'w-4 h-4')}
+              ${svgIcon('share', 'w-4 h-4', 16)}
             </button>
           </div>
         </div>
@@ -2283,8 +2408,8 @@ async function bootstrap() {
         <div class="flex items-center gap-3.5 py-2">
           ${renderLineBadge(route.id, route.mode, 'large')}
           <div class="min-w-0">
-            <h2 class="text-base font-bold text-neutral-950 dark:text-white leading-snug">${escapeHtml(route.name)}</h2>
-            <p class="mt-0.5 text-xs font-mono-num text-neutral-500 dark:text-neutral-400">
+            <h2 class="text-base font-bold tracking-tight text-[var(--md-on-surface)] leading-snug">${escapeHtml(route.name)}</h2>
+            <p class="mt-0.5 text-xs font-mono-num text-[var(--md-on-surface-variant)]">
               ${escapeHtml(modeLabel(route.mode))} · ${totalUniqueStops} paradas${
                 state.lineVehicles.length > 0 ? ` · ${state.lineVehicles.length} buses en ruta` : ''
               }
@@ -2295,17 +2420,17 @@ async function bootstrap() {
         ${
           directions.length > 1
             ? `
-          <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-neutral-100 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800">
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45">
             ${directions
               .map(
                 (dir, idx) => `
               <button
                 type="button"
                 data-route-dir="${idx}"
-                class="route-dir-btn min-h-[44px] px-3 rounded-xl text-xs font-semibold cursor-pointer active:scale-[0.98] ui-transition font-mono-num ${
+                class="route-dir-btn min-h-[40px] px-3 rounded-full text-xs font-semibold cursor-pointer active:scale-[0.97] md-transition font-mono-num ${
                   idx === activeDirIdx
-                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-950'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white'
+                    ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
+                    : 'text-[var(--md-on-surface-variant)] hover:text-[var(--md-on-surface)]'
                 }"
               >
                 ${escapeHtml(dir.label)} (${dir.stops.length})
@@ -2321,11 +2446,11 @@ async function bootstrap() {
         ${
           orderedStops.length >= 2
             ? `
-          <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-3.5 space-y-3">
+          <div class="rounded-[24px] border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-low)] p-4 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="text-neutral-500 dark:text-neutral-400">${svgIcon('clock', 'w-4 h-4')}</span>
-                <span class="text-xs font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-200 truncate">Calcular tramo en línea</span>
+                <span class="text-[var(--md-primary)]">${svgIcon('clock', 'w-4 h-4', 16)}</span>
+                <span class="text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface)] truncate">Calcular tramo en línea</span>
               </div>
               ${
                 startStop || endStop
@@ -2333,7 +2458,7 @@ async function bootstrap() {
                 <button
                   id="btn-clear-trip-stops"
                   type="button"
-                  class="min-h-[44px] px-2.5 rounded-xl text-xs font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 active:scale-[0.98] ui-transition cursor-pointer shrink-0"
+                  class="min-h-[36px] px-3 rounded-full text-xs font-semibold text-[var(--md-primary)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer shrink-0"
                 >
                   Limpiar
                 </button>
@@ -2347,16 +2472,16 @@ async function bootstrap() {
                 id="btn-pick-trip-start"
                 type="button"
                 aria-pressed="${state.routeTripPickTarget === 'start'}"
-                class="min-h-[44px] px-3 py-2 rounded-xl border text-left flex flex-col justify-center active:scale-[0.98] ui-transition cursor-pointer ${
+                class="min-h-[50px] px-3.5 py-2 rounded-2xl border text-left flex flex-col justify-center active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
                   state.routeTripPickTarget === 'start'
-                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                    : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                    ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/45'
+                    : 'bg-[var(--md-surface-container-lowest)] border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)]'
                 }"
               >
                 <span class="text-[10px] font-semibold uppercase tracking-wider ${
                   state.routeTripPickTarget === 'start'
-                    ? 'text-neutral-300 dark:text-neutral-600'
-                    : 'text-neutral-500 dark:text-neutral-400'
+                    ? 'text-[var(--md-on-primary-container)]/80'
+                    : 'text-[var(--md-on-surface-variant)]'
                 }">Parada inicial</span>
                 <span class="text-xs font-semibold truncate w-full">${
                   startStop ? `#${startIdx + 1} · ${escapeHtml(startStop.name)}` : 'Seleccionar parada'
@@ -2367,16 +2492,16 @@ async function bootstrap() {
                 id="btn-pick-trip-end"
                 type="button"
                 aria-pressed="${state.routeTripPickTarget === 'end'}"
-                class="min-h-[44px] px-3 py-2 rounded-xl border text-left flex flex-col justify-center active:scale-[0.98] ui-transition cursor-pointer ${
+                class="min-h-[50px] px-3.5 py-2 rounded-2xl border text-left flex flex-col justify-center active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
                   state.routeTripPickTarget === 'end'
-                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                    : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                    ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/45'
+                    : 'bg-[var(--md-surface-container-lowest)] border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)]'
                 }"
               >
                 <span class="text-[10px] font-semibold uppercase tracking-wider ${
                   state.routeTripPickTarget === 'end'
-                    ? 'text-neutral-300 dark:text-neutral-600'
-                    : 'text-neutral-500 dark:text-neutral-400'
+                    ? 'text-[var(--md-on-primary-container)]/80'
+                    : 'text-[var(--md-on-surface-variant)]'
                 }">Parada final</span>
                 <span class="text-xs font-semibold truncate w-full">${
                   endStop ? `#${endIdx + 1} · ${escapeHtml(endStop.name)}` : 'Seleccionar parada'
@@ -2387,16 +2512,16 @@ async function bootstrap() {
             ${
               state.routeTripPickTarget
                 ? `
-              <div class="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 px-3 py-2">
-                <span class="text-xs font-medium text-neutral-700 dark:text-neutral-200">
-                  Pulsa una parada de la lista para marcarla como <strong class="text-neutral-950 dark:text-white">${
+              <div class="flex items-center justify-between gap-2 rounded-2xl bg-[var(--md-surface-container-lowest)] border border-[var(--md-primary)]/35 px-3.5 py-2.5">
+                <span class="text-xs font-medium text-[var(--md-on-surface-variant)]">
+                  Pulsa una parada de la lista para marcarla como <strong class="text-[var(--md-on-surface)]">${
                     state.routeTripPickTarget === 'start' ? 'parada inicial' : 'parada final'
                   }</strong>.
                 </span>
                 <button
                   id="btn-cancel-trip-pick"
                   type="button"
-                  class="min-h-[44px] px-2.5 rounded-xl text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+                  class="min-h-[36px] px-3 rounded-full text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] shrink-0 active:scale-[0.97] md-transition cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -2408,38 +2533,38 @@ async function bootstrap() {
             ${
               tripEstimate && startStop && endStop
                 ? `
-              <div class="rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 p-3 space-y-2.5">
+              <div class="rounded-2xl bg-[var(--md-surface-container-lowest)] border border-[var(--md-outline-variant)]/45 p-3.5 space-y-2.5">
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <div class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Paradas entre medias</div>
-                    <div class="mt-0.5 text-lg font-extrabold font-mono-num text-neutral-950 dark:text-white">
+                    <div class="text-[11px] font-medium text-[var(--md-on-surface-variant)]">Paradas entre medias</div>
+                    <div class="mt-0.5 text-lg font-extrabold font-mono-num text-[var(--md-on-surface)]">
                       ${tripEstimate.intermediateStops} ${tripEstimate.intermediateStops === 1 ? 'parada' : 'paradas'}
                     </div>
-                    <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                    <div class="text-[11px] font-mono-num text-[var(--md-on-surface-variant)]">
                       ${tripEstimate.hops} ${tripEstimate.hops === 1 ? 'tramo' : 'tramos'} · #${startIdx + 1} → #${endIdx + 1}
                     </div>
                   </div>
                   <div>
-                    <div class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Tiempo estimado</div>
-                    <div class="mt-0.5 text-lg font-extrabold font-mono-num text-neutral-950 dark:text-white">
+                    <div class="text-[11px] font-medium text-[var(--md-on-surface-variant)]">Tiempo estimado</div>
+                    <div class="mt-0.5 text-lg font-extrabold font-mono-num text-[var(--md-primary)]">
                       ~${tripEstimate.estimatedMinutes} min
                     </div>
-                    <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                    <div class="text-[11px] font-mono-num text-[var(--md-on-surface-variant)]">
                       ${formatDistance(tripEstimate.distanceMeters)} aprox.
                     </div>
                   </div>
                 </div>
-                <div class="pt-2 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
-                  <span class="text-xs text-neutral-600 dark:text-neutral-300 truncate">
+                <div class="pt-2.5 border-t border-[var(--md-outline-variant)]/35 flex items-center justify-between gap-2">
+                  <span class="text-xs text-[var(--md-on-surface-variant)] truncate">
                     ${escapeHtml(startStop.name)} → ${escapeHtml(endStop.name)}
                   </span>
                   <button
                     id="btn-swap-trip-stops"
                     type="button"
                     aria-label="Intercambiar parada inicial y final"
-                    class="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+                    class="min-h-[38px] px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold shrink-0 active:scale-[0.97] md-transition cursor-pointer"
                   >
-                    ${svgIcon('swap', 'w-3.5 h-3.5')}
+                    ${svgIcon('swap', 'w-3.5 h-3.5', 14)}
                     <span>Invertir</span>
                   </button>
                 </div>
@@ -2454,11 +2579,11 @@ async function bootstrap() {
 
         ${
           currentDir?.subtitle
-            ? `<p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${escapeHtml(currentDir.subtitle)}</p>`
+            ? `<p class="text-xs font-medium text-[var(--md-on-surface-variant)] truncate">${escapeHtml(currentDir.subtitle)}</p>`
             : ''
         }
 
-        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-t border-neutral-200 dark:border-neutral-800">
+        <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-t border-[var(--md-outline-variant)]/45">
           ${
             orderedStops.length > 0
               ? orderedStops
@@ -2474,47 +2599,47 @@ async function bootstrap() {
                     const munStr = s.municipality ? ` · ${s.municipality}` : '';
                     const rowBg =
                       isTripStart || isTripEnd
-                        ? 'bg-neutral-100/90 dark:bg-[#1c1c1c]'
+                        ? 'bg-[var(--md-primary-container)]/55'
                         : isBetweenTrip
-                          ? 'bg-neutral-50/70 dark:bg-[#141414]'
+                          ? 'bg-[var(--md-surface-container-low)]'
                           : '';
                     return `
                       <button
                         type="button"
                         data-stop-key="${escapeHtml(sKey)}"
-                        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left ${rowBg} hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                        class="stop-row w-full min-h-[62px] py-3 px-4 flex items-center justify-between gap-3 text-left ${rowBg} hover:bg-[var(--md-surface-container-high)]/70 active:scale-[0.99] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)]"
                       >
                         <div class="flex items-center gap-3 min-w-0 flex-1">
                           <span
                             class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold font-mono-num shrink-0"
-                            style="background-color:${isEndpoint ? accent : 'transparent'};color:${isEndpoint ? (route.mode === 'metro' ? '#0a0a0a' : '#ffffff') : 'inherit'};border:2px solid ${accent}"
+                            style="background-color:${isEndpoint ? accent : 'transparent'};color:${isEndpoint ? (route.mode === 'metro' ? '#0a1a08' : '#ffffff') : 'inherit'};border:2px solid ${accent}"
                           >${idx + 1}</span>
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2 min-w-0">
-                              <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(s.name)}</span>
+                              <span class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(s.name)}</span>
                               ${
                                 isTripStart
-                                  ? `<span class="px-1.5 py-0.5 rounded-md bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-[10px] font-bold shrink-0">Inicio</span>`
+                                  ? `<span class="px-2 py-0.5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] text-[10px] font-bold shrink-0">Inicio</span>`
                                   : isTripEnd
-                                    ? `<span class="px-1.5 py-0.5 rounded-md bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 text-[10px] font-bold shrink-0">Fin</span>`
+                                    ? `<span class="px-2 py-0.5 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] text-[10px] font-bold shrink-0">Fin</span>`
                                     : ''
                               }
                             </div>
-                            <div class="text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">Cód. ${escapeHtml(s.code)}${escapeHtml(munStr)}</div>
+                            <div class="text-xs text-[var(--md-on-surface-variant)] truncate font-mono-num">Cód. ${escapeHtml(s.code)}${escapeHtml(munStr)}</div>
                           </div>
                         </div>
                         ${
                           state.routeTripPickTarget
-                            ? `<span class="text-xs font-semibold text-neutral-950 dark:text-white shrink-0">${
+                            ? `<span class="text-xs font-semibold text-[var(--md-primary)] shrink-0">${
                                 state.routeTripPickTarget === 'start' ? 'Marcar inicio' : 'Marcar fin'
                               }</span>`
-                            : `<span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>`
+                            : `<span class="text-[var(--md-on-surface-variant)] shrink-0">${svgIcon('chevron-right', 'w-4 h-4', 16)}</span>`
                         }
                       </button>
                     `;
                   })
                   .join('')
-              : `<p class="py-4 px-4 text-xs font-medium text-neutral-500 dark:text-neutral-400">Sin paradas registradas para esta línea.</p>`
+              : `<p class="py-4 px-4 text-xs font-medium text-[var(--md-on-surface-variant)]">Sin paradas registradas para esta línea.</p>`
           }
         </div>
       </div>
@@ -2522,16 +2647,16 @@ async function bootstrap() {
   };
 
   const renderMobileFooter = () => `
-    <footer class="lg:hidden mt-5 pt-3 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
-      <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 truncate">${APP_NAME}</span>
+    <footer class="lg:hidden mt-5 pt-3 border-t border-[var(--md-outline-variant)]/40 flex items-center justify-between gap-3">
+      <span class="text-xs font-medium text-[var(--md-on-surface-variant)] truncate">${APP_NAME}</span>
       <a
         href="${KOFI_URL}"
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Donación en Ko-fi"
-        class="min-h-[44px] px-3.5 rounded-xl inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition"
+        class="min-h-[40px] px-4 rounded-full inline-flex items-center gap-1.5 bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
       >
-        ${svgIcon('kofi', 'w-4 h-4')}
+        ${svgIcon('kofi', 'w-4 h-4', 16)}
         <span>Donación</span>
       </a>
     </footer>
@@ -2563,14 +2688,14 @@ async function bootstrap() {
     const items = state.plannerSuggestions;
     if (items.length === 0 && !state.plannerGeocodeLoading) {
       return `
-        <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] p-3 text-xs text-neutral-500 dark:text-neutral-400">
+        <div class="rounded-2xl border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-lowest)] p-3.5 text-xs text-[var(--md-on-surface-variant)]">
           No se encontraron paradas o lugares. Prueba otro nombre o pulsa "Mapa".
         </div>
       `;
     }
 
     return `
-      <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] overflow-hidden shadow-lg divide-y divide-neutral-100 dark:divide-neutral-800">
+      <div class="rounded-2xl border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-lowest)] overflow-hidden divide-y divide-[var(--md-outline-variant)]/30">
         ${items
           .map((item, idx) => {
             const p = item.point;
@@ -2579,22 +2704,22 @@ async function bootstrap() {
               <button
                 type="button"
                 data-planner-sug-idx="${idx}"
-                class="planner-sug-btn w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] active:scale-[0.99] ui-transition cursor-pointer"
+                class="planner-sug-btn w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-[var(--md-surface-container-low)] active:scale-[0.99] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)]"
               >
                 <div class="min-w-0 flex-1 flex items-center gap-2.5">
                   ${
                     dotColor
                       ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${dotColor}"></span>`
-                      : `<span class="text-neutral-500 dark:text-neutral-400 shrink-0">${svgIcon(p.kind === 'geolocation' ? 'locate' : 'map-pin', 'w-4 h-4')}</span>`
+                      : `<span class="text-[var(--md-primary)] shrink-0">${svgIcon(p.kind === 'geolocation' ? 'locate' : 'map-pin', 'w-4 h-4', 16)}</span>`
                   }
                   <div class="min-w-0">
-                    <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(p.label)}</div>
-                    ${p.subtitle ? `<div class="text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">${escapeHtml(p.subtitle)}</div>` : ''}
+                    <div class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(p.label)}</div>
+                    ${p.subtitle ? `<div class="text-xs text-[var(--md-on-surface-variant)] truncate font-mono-num">${escapeHtml(p.subtitle)}</div>` : ''}
                   </div>
                 </div>
                 ${
                   item.badge
-                    ? `<span class="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[10px] font-bold text-neutral-700 dark:text-neutral-200 shrink-0">${escapeHtml(item.badge)}</span>`
+                    ? `<span class="text-[11px] font-semibold text-[var(--md-primary)] shrink-0">${escapeHtml(item.badge)}</span>`
                     : ''
                 }
               </button>
@@ -2603,7 +2728,7 @@ async function bootstrap() {
           .join('')}
         ${
           state.plannerGeocodeLoading
-            ? `<div class="px-3.5 py-2 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Buscando calles y lugares en Granada...</div>`
+            ? `<div class="px-3.5 py-2.5 text-[11px] font-medium text-[var(--md-on-surface-variant)]">Buscando calles y lugares en Granada...</div>`
             : ''
         }
       </div>
@@ -2617,18 +2742,19 @@ async function bootstrap() {
     let resultsHtml = '';
     if (!hasBoth) {
       resultsHtml = `
-        <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-4 space-y-2.5">
-          <div class="text-sm font-bold text-neutral-950 dark:text-white">Elige salida y destino</div>
-          <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-            Escribe una parada, dirección o lugar de Granada, usa tu GPS o toca <strong class="text-neutral-950 dark:text-white">Mapa</strong> para señalar cualquier punto. Calculamos la ruta más rápida combinando Bus Urbano, Interurbano y Metro con los transbordos necesarios.
+        <div class="rounded-[24px] border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-low)] p-4 space-y-2">
+          <div class="text-sm font-bold text-[var(--md-on-surface)]">Elige salida y destino</div>
+          <p class="text-xs text-[var(--md-on-surface-variant)] leading-relaxed">
+            Escribe una parada, dirección o lugar de Granada, usa tu GPS o toca <strong class="text-[var(--md-on-surface)]">Mapa</strong> para señalar cualquier punto. Calculamos la ruta más rápida combinando Bus Urbano, Interurbano y Metro con los transbordos necesarios.
           </p>
         </div>
       `;
     } else if (!selectedIt) {
       resultsHtml = `
-        <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-5 text-center space-y-2">
-          <p class="text-sm font-bold text-neutral-950 dark:text-white">No hay ruta directa o con transbordo cerca</p>
-          <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+        <div class="rounded-[24px] border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-low)] p-5 text-center space-y-2">
+          <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[var(--md-warning-container)] text-[var(--md-on-warning-container)] mx-auto">${svgIcon('alert', 'w-5 h-5', 20)}</span>
+          <p class="text-sm font-bold text-[var(--md-on-surface)]">No hay ruta directa o con transbordo cerca</p>
+          <p class="text-xs text-[var(--md-on-surface-variant)] leading-relaxed">
             ${
               state.plannerWalkOnlyMeters > 0
                 ? `Distancia en línea recta / a pie: ~${state.plannerWalkOnlyMinutes} min (${formatDistance(state.plannerWalkOnlyMeters)}). Prueba mover algún punto más cerca de una parada.`
@@ -2643,14 +2769,14 @@ async function bootstrap() {
       const legRides = selectedIt.legs.filter((l): l is PlannedRideLeg => l.type === 'ride');
       const lineSummaryBadges = legRides
         .map((l) => renderLineBadge(l.route.id, l.route.mode, 'compact'))
-        .join(`<span class="text-neutral-400 dark:text-neutral-500">${svgIcon('arrow-right', 'w-3 h-3')}</span>`);
+        .join(`<span class="text-[var(--md-on-surface-variant)]">${svgIcon('arrow-right', 'w-3 h-3', 12)}</span>`);
 
       resultsHtml = `
         <div class="space-y-3">
           ${
             state.plannerItineraries.length > 1
               ? `
-            <div class="flex gap-1.5 overflow-x-auto pb-0.5">
+            <div class="flex gap-1.5 overflow-x-auto native-scroll pb-0.5">
               ${state.plannerItineraries
                 .map((it, idx) => {
                   const active = idx === state.plannerSelectedIdx;
@@ -2659,10 +2785,10 @@ async function bootstrap() {
                     <button
                       type="button"
                       data-planner-it-idx="${idx}"
-                      class="planner-it-btn min-h-[54px] px-3 py-2 rounded-xl border text-left shrink-0 active:scale-[0.98] ui-transition cursor-pointer ${
+                      class="planner-it-btn min-h-[54px] px-3.5 py-2 rounded-2xl border text-left shrink-0 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
                         active
-                          ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                          : 'bg-neutral-50 dark:bg-[#0f0f0f] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                          ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] border-[var(--md-primary)]/45'
+                          : 'bg-[var(--md-surface-container-low)] border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)]'
                       }"
                     >
                       <div class="flex items-center justify-between gap-2">
@@ -2671,7 +2797,7 @@ async function bootstrap() {
                       </div>
                       <div class="mt-1 flex items-center gap-1">
                         ${itRides
-                          .map((r) => `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono-num" style="background-color:${modeAccentColor(r.route.mode)};color:${r.route.mode === 'metro' ? '#0a0a0a' : '#ffffff'}">${escapeHtml(r.route.id)}</span>`)
+                          .map((r) => `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono-num" style="background-color:${modeAccentColor(r.route.mode)};color:${r.route.mode === 'metro' ? '#0a1a08' : '#ffffff'}">${escapeHtml(r.route.id)}</span>`)
                           .join(`<span class="text-[10px] opacity-60">→</span>`)}
                       </div>
                     </button>
@@ -2684,41 +2810,41 @@ async function bootstrap() {
           }
 
           <!-- Resumen principal del itinerario -->
-          <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-3.5 space-y-3">
+          <div class="rounded-[24px] border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-low)] p-4 space-y-3">
             <div class="flex items-start justify-between gap-3">
               <div>
                 <div class="flex items-baseline gap-2">
-                  <span class="text-2xl font-extrabold font-mono-num text-neutral-950 dark:text-white">~${selectedIt.totalMinutes} min</span>
-                  <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  <span class="text-2xl font-extrabold font-mono-num text-[var(--md-primary)]">~${selectedIt.totalMinutes} min</span>
+                  <span class="text-xs font-semibold text-[var(--md-on-surface-variant)]">
                     ${selectedIt.transfers === 0 ? 'Ruta directa' : selectedIt.transfers === 1 ? '1 transbordo' : `${selectedIt.transfers} transbordos`}
                   </span>
                 </div>
                 <div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
                   ${lineSummaryBadges}
-                  <span class="text-xs font-mono-num text-neutral-500 dark:text-neutral-400 ml-1">
+                  <span class="text-xs font-mono-num text-[var(--md-on-surface-variant)] ml-1">
                     · ${selectedIt.walkMinutes > 0 ? `${selectedIt.walkMinutes} min a pie` : 'Sin caminar'}
                   </span>
                 </div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
+              <div class="flex items-center gap-1.5 shrink-0">
                 <a
                   href="${escapeHtml(waHref)}"
                   target="_blank"
                   rel="noopener noreferrer"
                   title="Enviar ruta por WhatsApp"
                   aria-label="Enviar ruta por WhatsApp"
-                  class="h-11 w-11 rounded-xl inline-flex items-center justify-center bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 hover:bg-neutral-800 dark:hover:bg-neutral-200 active:scale-[0.98] ui-transition"
+                  class="h-10 w-10 rounded-full inline-flex items-center justify-center bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 active:scale-[0.97] md-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
-                  ${svgIcon('message', 'w-4 h-4')}
+                  ${svgIcon('message', 'w-4 h-4', 16)}
                 </a>
                 <button
                   id="btn-share-planner"
                   type="button"
                   title="Copiar resumen de ruta"
                   aria-label="Compartir o copiar ruta"
-                  class="h-11 w-11 rounded-xl inline-flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer"
+                  class="h-10 w-10 rounded-full inline-flex items-center justify-center bg-[var(--md-surface-container-lowest)] border border-[var(--md-outline-variant)]/45 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                 >
-                  ${svgIcon('share', 'w-4 h-4')}
+                  ${svgIcon('share', 'w-4 h-4', 16)}
                 </button>
               </div>
             </div>
@@ -2726,12 +2852,12 @@ async function bootstrap() {
             ${
               state.plannerWalkOnlyMinutes > 0 && state.plannerWalkOnlyMinutes <= selectedIt.totalMinutes + 4
                 ? `
-              <div class="px-3 py-2 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs">
-                <span class="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 font-medium">
-                  ${svgIcon('walk', 'w-3.5 h-3.5')}
+              <div class="px-3.5 py-2.5 rounded-2xl bg-[var(--md-surface-container-lowest)] border border-[var(--md-outline-variant)]/40 flex items-center justify-between gap-2 text-xs">
+                <span class="inline-flex items-center gap-1.5 text-[var(--md-on-surface-variant)] font-medium">
+                  ${svgIcon('walk', 'w-3.5 h-3.5', 14)}
                   <span>Alternativa caminando directo</span>
                 </span>
-                <span class="font-bold font-mono-num text-neutral-950 dark:text-white">~${state.plannerWalkOnlyMinutes} min (${formatDistance(state.plannerWalkOnlyMeters)})</span>
+                <span class="font-bold font-mono-num text-[var(--md-on-surface)]">~${state.plannerWalkOnlyMinutes} min (${formatDistance(state.plannerWalkOnlyMeters)})</span>
               </div>
             `
                 : ''
@@ -2744,39 +2870,39 @@ async function bootstrap() {
               .map((leg) => {
                 if (leg.type === 'walk') {
                   return `
-                    <div class="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#171717] px-3.5 py-3 flex items-center justify-between gap-3">
+                    <div class="rounded-2xl border border-dashed border-[var(--md-outline-variant)] bg-[var(--md-surface-container-lowest)] px-3.5 py-3 flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="w-8 h-8 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
-                          ${svgIcon('walk', 'w-4 h-4')}
+                        <span class="w-8 h-8 rounded-full bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)] flex items-center justify-center shrink-0">
+                          ${svgIcon('walk', 'w-4 h-4', 16)}
                         </span>
                         <div class="min-w-0">
-                          <div class="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                          <div class="text-xs font-bold text-[var(--md-on-surface)] truncate">
                             ${leg.isTransfer ? 'Transbordo a pie' : 'Camina'} hasta ${escapeHtml(leg.toLabel)}
                           </div>
-                          <div class="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono-num">
+                          <div class="text-[11px] text-[var(--md-on-surface-variant)] font-mono-num">
                             ${formatDistance(leg.distanceMeters)} aprox.
                           </div>
                         </div>
                       </div>
-                      <span class="text-xs font-bold font-mono-num text-neutral-950 dark:text-white shrink-0">~${leg.minutes} min</span>
+                      <span class="text-xs font-bold font-mono-num text-[var(--md-on-surface)] shrink-0">~${leg.minutes} min</span>
                     </div>
                   `;
                 }
 
                 const accent = modeAccentColor(leg.route.mode);
                 return `
-                  <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#171717] p-3.5 space-y-3">
+                  <div class="rounded-2xl border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-lowest)] p-3.5 space-y-3">
                     <div class="flex items-center justify-between gap-2.5">
                       <div class="flex items-center gap-2.5 min-w-0">
                         ${renderLineBadge(leg.route.id, leg.route.mode)}
                         <div class="min-w-0">
-                          <div class="text-xs font-bold text-neutral-950 dark:text-white truncate">${escapeHtml(leg.route.name)}</div>
-                          <div class="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                          <div class="text-xs font-bold text-[var(--md-on-surface)] truncate">${escapeHtml(leg.route.name)}</div>
+                          <div class="text-[11px] text-[var(--md-on-surface-variant)] truncate">
                             ${escapeHtml(modeLabel(leg.route.mode))}${leg.directionSubtitle ? ` · ${escapeHtml(leg.directionSubtitle)}` : ''}
                           </div>
                         </div>
                       </div>
-                      <span class="text-xs font-extrabold font-mono-num text-neutral-950 dark:text-white shrink-0">~${leg.totalLegMinutes} min</span>
+                      <span class="text-xs font-extrabold font-mono-num text-[var(--md-primary)] shrink-0">~${leg.totalLegMinutes} min</span>
                     </div>
 
                     <div class="relative pl-4 space-y-2.5">
@@ -2785,35 +2911,35 @@ async function bootstrap() {
                       <button
                         type="button"
                         data-stop-key="${escapeHtml(stopKey(leg.boardStop))}"
-                        class="stop-row w-full text-left flex items-start justify-between gap-2 rounded-xl p-2 -my-1 hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] ui-transition cursor-pointer"
+                        class="stop-row w-full text-left flex items-start justify-between gap-2 rounded-xl p-2 -my-1 hover:bg-[var(--md-surface-container-low)] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                       >
                         <div class="min-w-0">
-                          <div class="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Sube en</div>
-                          <div class="text-sm font-bold text-neutral-950 dark:text-white truncate">${escapeHtml(leg.boardStop.name)}</div>
-                          <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[var(--md-primary)]">Sube en</div>
+                          <div class="text-sm font-bold text-[var(--md-on-surface)] truncate">${escapeHtml(leg.boardStop.name)}</div>
+                          <div class="text-[11px] font-mono-num text-[var(--md-on-surface-variant)]">
                             Cód. ${escapeHtml(leg.boardStop.code)}${leg.boardStop.municipality ? ` · ${escapeHtml(leg.boardStop.municipality)}` : ''}
                           </div>
                         </div>
-                        <span class="text-neutral-400 dark:text-neutral-500 pt-2 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+                        <span class="text-[var(--md-on-surface-variant)] pt-2 shrink-0">${svgIcon('chevron-right', 'w-4 h-4', 16)}</span>
                       </button>
 
-                      <div class="px-2 py-1 text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                      <div class="px-2 py-1 text-[11px] font-mono-num text-[var(--md-on-surface-variant)]">
                         ${leg.hops} ${leg.hops === 1 ? 'parada' : 'paradas'} (${formatDistance(leg.distanceMeters)}) · ~${leg.rideMinutes} min viaje + ~${leg.waitMinutes} min espera
                       </div>
 
                       <button
                         type="button"
                         data-stop-key="${escapeHtml(stopKey(leg.alightStop))}"
-                        class="stop-row w-full text-left flex items-start justify-between gap-2 rounded-xl p-2 -my-1 hover:bg-neutral-50 dark:hover:bg-[#1c1c1c] ui-transition cursor-pointer"
+                        class="stop-row w-full text-left flex items-start justify-between gap-2 rounded-xl p-2 -my-1 hover:bg-[var(--md-surface-container-low)] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
                       >
                         <div class="min-w-0">
-                          <div class="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Bájate en</div>
-                          <div class="text-sm font-bold text-neutral-950 dark:text-white truncate">${escapeHtml(leg.alightStop.name)}</div>
-                          <div class="text-[11px] font-mono-num text-neutral-500 dark:text-neutral-400">
+                          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[var(--md-on-surface-variant)]">Bájate en</div>
+                          <div class="text-sm font-bold text-[var(--md-on-surface)] truncate">${escapeHtml(leg.alightStop.name)}</div>
+                          <div class="text-[11px] font-mono-num text-[var(--md-on-surface-variant)]">
                             Cód. ${escapeHtml(leg.alightStop.code)}${leg.alightStop.municipality ? ` · ${escapeHtml(leg.alightStop.municipality)}` : ''}
                           </div>
                         </div>
-                        <span class="text-neutral-400 dark:text-neutral-500 pt-2 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+                        <span class="text-[var(--md-on-surface-variant)] pt-2 shrink-0">${svgIcon('chevron-right', 'w-4 h-4', 16)}</span>
                       </button>
                     </div>
                   </div>
@@ -2828,15 +2954,15 @@ async function bootstrap() {
     return `
       <div class="space-y-3.5">
         <div class="flex items-center justify-between gap-2">
-          <button id="btn-planner-back" type="button" class="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
-            ${svgIcon('chevron-left', 'w-4 h-4')}
+          <button id="btn-planner-back" type="button" class="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
+            ${svgIcon('chevron-left', 'w-4 h-4', 16)}
             <span>Volver</span>
           </button>
-          <span class="text-sm font-bold text-neutral-950 dark:text-white truncate">Cómo llegar</span>
+          <span class="text-sm font-bold text-[var(--md-on-surface)] truncate lg:hidden">Cómo llegar</span>
           ${
             state.plannerOrigin || state.plannerDest || state.plannerOriginQuery || state.plannerDestQuery
               ? `
-            <button id="btn-planner-clear" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer">
+            <button id="btn-planner-clear" type="button" class="min-h-[40px] px-3.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container-high)] hover:text-[var(--md-on-surface)] active:scale-[0.97] md-transition cursor-pointer">
               Limpiar
             </button>
           `
@@ -2845,18 +2971,18 @@ async function bootstrap() {
         </div>
 
         <!-- Formulario Salida y Destino -->
-        <div class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0f0f0f] p-3 space-y-2">
+        <div class="rounded-[24px] border border-[var(--md-outline-variant)]/45 bg-[var(--md-surface-container-low)] p-3.5 space-y-2.5">
           <!-- Salida -->
           <div class="flex items-center gap-1.5">
             <div class="relative flex-1 flex items-center min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full bg-neutral-950 dark:bg-white absolute left-3 pointer-events-none"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[var(--md-primary)] absolute left-3.5 pointer-events-none"></span>
               <input
                 id="planner-origin-input"
                 type="search"
                 autocomplete="off"
                 value="${escapeHtml(state.plannerOriginQuery)}"
                 placeholder="Salida: parada, calle o ubicación..."
-                class="w-full min-h-[44px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#171717] text-neutral-950 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none text-sm font-medium ui-transition"
+                class="w-full min-h-[44px] pl-9 pr-3.5 rounded-full bg-[var(--md-surface-container-lowest)] text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/50 focus:border-[var(--md-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]/30 text-sm font-medium md-transition"
               />
             </div>
             <button
@@ -2864,33 +2990,33 @@ async function bootstrap() {
               type="button"
               title="Usar mi ubicación actual como salida"
               aria-label="Usar mi ubicación"
-              class="h-11 w-11 rounded-xl flex items-center justify-center bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] shrink-0 active:scale-[0.98] ui-transition cursor-pointer"
+              class="h-11 w-11 rounded-full flex items-center justify-center bg-[var(--md-surface-container-lowest)] border border-[var(--md-outline-variant)]/50 text-[var(--md-primary)] hover:bg-[var(--md-surface-container-high)] shrink-0 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
-              ${svgIcon('locate', 'w-4 h-4')}
+              ${svgIcon('locate', 'w-4 h-4', 16)}
             </button>
             <button
               id="btn-planner-pick-origin"
               type="button"
               title="Señalar salida en el mapa"
-              class="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 border text-xs font-semibold shrink-0 active:scale-[0.98] ui-transition cursor-pointer ${
+              class="min-h-[44px] px-3 rounded-full flex items-center justify-center gap-1 border text-xs font-semibold shrink-0 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
                 state.plannerPickTarget === 'origin'
-                  ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                  : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                  ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] border-[var(--md-primary)]'
+                  : 'bg-[var(--md-surface-container-lowest)] border-[var(--md-outline-variant)]/50 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)]'
               }"
             >
-              ${svgIcon('map-pin', 'w-3.5 h-3.5')}
+              ${svgIcon('map-pin', 'w-3.5 h-3.5', 14)}
               <span>Mapa</span>
             </button>
           </div>
 
-          <div class="flex items-center justify-end pr-1 -my-0.5">
+          <div class="flex items-center justify-end pr-1 -my-1">
             <button
               id="btn-planner-swap"
               type="button"
               aria-label="Invertir salida y destino"
-              class="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 active:scale-[0.98] ui-transition cursor-pointer"
+              class="min-h-[36px] px-3 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-primary)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer"
             >
-              ${svgIcon('swap', 'w-3.5 h-3.5')}
+              ${svgIcon('swap', 'w-3.5 h-3.5', 14)}
               <span>Invertir</span>
             </button>
           </div>
@@ -2898,27 +3024,27 @@ async function bootstrap() {
           <!-- Destino -->
           <div class="flex items-center gap-1.5">
             <div class="relative flex-1 flex items-center min-w-0">
-              <span class="text-neutral-950 dark:text-white absolute left-2.5 pointer-events-none">${svgIcon('flag', 'w-3.5 h-3.5')}</span>
+              <span class="text-[var(--md-on-surface)] absolute left-3 pointer-events-none">${svgIcon('flag', 'w-3.5 h-3.5', 14)}</span>
               <input
                 id="planner-dest-input"
                 type="search"
                 autocomplete="off"
                 value="${escapeHtml(state.plannerDestQuery)}"
                 placeholder="Destino: parada, calle o lugar..."
-                class="w-full min-h-[44px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#171717] text-neutral-950 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-950 dark:focus:border-white focus:outline-none text-sm font-medium ui-transition"
+                class="w-full min-h-[44px] pl-9 pr-3.5 rounded-full bg-[var(--md-surface-container-lowest)] text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] border border-[var(--md-outline-variant)]/50 focus:border-[var(--md-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]/30 text-sm font-medium md-transition"
               />
             </div>
             <button
               id="btn-planner-pick-dest"
               type="button"
               title="Señalar destino en el mapa"
-              class="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1 border text-xs font-semibold shrink-0 active:scale-[0.98] ui-transition cursor-pointer ${
+              class="min-h-[44px] px-3 rounded-full flex items-center justify-center gap-1 border text-xs font-semibold shrink-0 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
                 state.plannerPickTarget === 'destination'
-                  ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-950 dark:border-white'
-                  : 'bg-white dark:bg-[#171717] border-neutral-200 dark:border-neutral-800 text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c]'
+                  ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] border-[var(--md-primary)]'
+                  : 'bg-[var(--md-surface-container-lowest)] border-[var(--md-outline-variant)]/50 text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)]'
               }"
             >
-              ${svgIcon('map-pin', 'w-3.5 h-3.5')}
+              ${svgIcon('map-pin', 'w-3.5 h-3.5', 14)}
               <span>Mapa</span>
             </button>
           </div>
@@ -2977,15 +3103,15 @@ async function bootstrap() {
 
       let html = '';
       if (matchedRoutes.length > 0) {
-        html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">Líneas · ${matchedRoutes.length}</h3>`;
-        html += `<div class="-mx-4 mb-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">${matchedRoutes.map(renderRouteRow).join('')}</div>`;
+        html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] mb-2 font-mono-num">Líneas · ${matchedRoutes.length}</h3>`;
+        html += `<div class="-mx-4 mb-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">${matchedRoutes.map(renderRouteRow).join('')}</div>`;
       }
       if (matchedStops.length > 0) {
-        html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">Paradas · ${matchedStops.length}</h3>`;
-        html += `<div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">${matchedStops.map((s) => renderStopRow(s)).join('')}</div>`;
+        html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] mb-2 font-mono-num">Paradas · ${matchedStops.length}</h3>`;
+        html += `<div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">${matchedStops.map((s) => renderStopRow(s)).join('')}</div>`;
       }
       if (!html) {
-        html = `<div class="py-10 text-center text-sm text-neutral-500 dark:text-neutral-400">No se encontraron líneas ni paradas en Granada para "${escapeHtml(state.query)}".</div>`;
+        html = `<div class="py-10 text-center text-sm text-[var(--md-on-surface-variant)]">No se encontraron líneas ni paradas en Granada para "${escapeHtml(state.query)}".</div>`;
       }
       panelBody.innerHTML = html + renderMobileFooter();
       wireDynamicHandlers();
@@ -2997,9 +3123,10 @@ async function bootstrap() {
 
       if (favStops.length === 0) {
         panelBody.innerHTML = `
-          <div class="py-10 px-4 rounded-2xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-center space-y-2">
-            <p class="text-sm font-bold text-neutral-950 dark:text-white">Aún no tienes paradas guardadas</p>
-            <p class="text-xs text-neutral-500 dark:text-neutral-400 max-w-xs mx-auto leading-relaxed">Toca cualquier parada en el mapa o en el buscador y pulsa "Guardar" para ver sus próximas salidas sin abrirlas.</p>
+          <div class="py-10 px-5 rounded-[24px] bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-center space-y-2">
+            <span class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] mx-auto">${svgIcon('star', 'w-5 h-5', 20)}</span>
+            <p class="text-sm font-bold text-[var(--md-on-surface)]">Aún no tienes paradas guardadas</p>
+            <p class="text-xs text-[var(--md-on-surface-variant)] max-w-xs mx-auto leading-relaxed">Toca cualquier parada en el mapa o en el buscador y pulsa "Guardar" para ver sus próximas salidas sin abrirlas.</p>
           </div>
           ${renderMobileFooter()}
         `;
@@ -3007,15 +3134,15 @@ async function bootstrap() {
         const keyLimit = Math.min(3, favStops.length);
         panelBody.innerHTML = `
           <div class="mb-2 flex items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-mono-num">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] font-mono-num">
               Próximas salidas · ${keyLimit} ${keyLimit === 1 ? 'parada clave' : 'paradas clave'}
             </span>
-            <button id="btn-refresh-favs" type="button" class="min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-[#1c1c1c] active:scale-[0.98] ui-transition cursor-pointer inline-flex items-center gap-1.5">
-              ${svgIcon('refresh', 'w-3.5 h-3.5')}
+            <button id="btn-refresh-favs" type="button" class="min-h-[38px] px-3.5 rounded-full bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 text-xs font-semibold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-container-high)] active:scale-[0.97] md-transition cursor-pointer inline-flex items-center gap-1.5">
+              ${svgIcon('refresh', 'w-3.5 h-3.5', 14)}
               <span>Actualizar</span>
             </button>
           </div>
-          <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+          <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">
             ${favStops.map((s, idx) => renderFavoriteStopRow(s, idx < 3, true)).join('')}
           </div>
           ${renderMobileFooter()}
@@ -3028,8 +3155,8 @@ async function bootstrap() {
     if (state.tab === 'lineas') {
       const filteredRoutes = state.routes.filter((r) => matchesMode(r.mode));
       panelBody.innerHTML = `
-        <div class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-mono-num">${filteredRoutes.length} líneas en Granada</div>
-        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+        <div class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] font-mono-num">${filteredRoutes.length} líneas en Granada</div>
+        <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">
           ${filteredRoutes.map(renderRouteRow).join('')}
         </div>
         ${renderMobileFooter()}
@@ -3039,14 +3166,14 @@ async function bootstrap() {
     }
 
     let html = `
-      <div class="mb-4 p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
+      <div class="mb-4 p-4 rounded-[24px] bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <div class="text-sm font-bold text-neutral-950 dark:text-white">Cómo llegar</div>
-          <div class="text-xs text-neutral-500 dark:text-neutral-400 truncate">Ruta más rápida en Bus y Metro con transbordos</div>
+          <div class="text-sm font-bold text-[var(--md-on-surface)]">Cómo llegar</div>
+          <div class="text-xs text-[var(--md-on-surface-variant)] truncate">Ruta más rápida en Bus y Metro con transbordos</div>
         </div>
-        <button id="btn-explore-planner" type="button" class="min-h-[44px] px-3.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition cursor-pointer">
-          ${svgIcon('routes', 'w-4 h-4')}
-          <span>Calcular ruta</span>
+        <button id="btn-explore-planner" type="button" class="min-h-[42px] px-4 rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] hover:opacity-92 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
+          ${svgIcon('routes', 'w-4 h-4', 16)}
+          <span>Calcular</span>
         </button>
       </div>
     `;
@@ -3056,10 +3183,10 @@ async function bootstrap() {
       html += `
         <div class="mb-4">
           <div class="mb-1 flex items-center justify-between gap-2">
-            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Acceso rápido · Favoritas</h3>
-            <button id="btn-refresh-favs" type="button" class="min-h-[44px] px-2 text-xs font-semibold text-neutral-950 dark:text-white hover:opacity-75 active:scale-[0.98] ui-transition cursor-pointer">Actualizar</button>
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)]">Acceso rápido · Favoritas</h3>
+            <button id="btn-refresh-favs" type="button" class="min-h-[38px] px-2.5 rounded-full text-xs font-semibold text-[var(--md-primary)] hover:bg-[var(--md-surface-container-low)] active:scale-[0.97] md-transition cursor-pointer">Actualizar</button>
           </div>
-          <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+          <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">
             ${quickFavs.map((s) => renderFavoriteStopRow(s, true, false)).join('')}
           </div>
         </div>
@@ -3078,9 +3205,9 @@ async function bootstrap() {
 
       html += `
         <div class="mb-2 flex items-center justify-between">
-          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Paradas cercanas a ti</h3>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)]">Paradas cercanas a ti</h3>
         </div>
-        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+        <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">
           ${nearby.map((n) => renderStopRow(n.stop, n.dist)).join('')}
         </div>
       `;
@@ -3094,29 +3221,29 @@ async function bootstrap() {
         .slice(0, 10);
 
       html += `
-        <div class="mb-4 p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#0f0f0f] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
+        <div class="mb-4 p-4 rounded-[24px] bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-sm font-semibold text-neutral-950 dark:text-white">Paradas cerca de ti</div>
-            <div class="text-xs text-neutral-500 dark:text-neutral-400">Tiempos y distancia caminando</div>
+            <div class="text-sm font-semibold text-[var(--md-on-surface)]">Paradas cerca de ti</div>
+            <div class="text-xs text-[var(--md-on-surface-variant)]">Tiempos y distancia caminando</div>
           </div>
-          <button id="btn-locate-inline" type="button" class="min-h-[44px] px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] ui-transition cursor-pointer">
+          <button id="btn-locate-inline" type="button" class="min-h-[42px] px-4 rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] hover:opacity-90 text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]">
             ${state.locating ? 'Buscando...' : 'Ubicar'}
           </button>
         </div>
         ${
           state.locationError
-            ? `<p class="mb-3 text-xs font-medium text-neutral-700 dark:text-neutral-300">${escapeHtml(state.locationError)}</p>`
+            ? `<p class="mb-3 flex items-center gap-1.5 text-xs font-medium text-[var(--md-error)]">${svgIcon('alert', 'w-3.5 h-3.5 shrink-0', 14)}<span>${escapeHtml(state.locationError)}</span></p>`
             : ''
         }
       `;
 
       const list = [...metroStops.slice(0, 8), ...featuredUrban, ...featuredCtagr].slice(0, 25);
       html += `
-        <div class="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-mono-num">
+        <div class="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] font-mono-num">
           <span>Red de Granada</span>
           <span>${state.stops.filter((s) => matchesMode(s.mode)).length} paradas</span>
         </div>
-        <div class="-mx-4 divide-y divide-neutral-100 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+        <div class="-mx-4 divide-y divide-[var(--md-outline-variant)]/30 border-y border-[var(--md-outline-variant)]/45">
           ${list.map((s) => renderStopRow(s)).join('')}
         </div>
       `;
@@ -3163,7 +3290,7 @@ async function bootstrap() {
     let html = '';
 
     if (uniqueStops.length > 0) {
-      html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">${q.length === 0 ? 'Paradas destacadas' : `Paradas · ${uniqueStops.length}`}</h3>`;
+      html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] mb-2 font-mono-num">${q.length === 0 ? 'Paradas destacadas' : `Paradas · ${uniqueStops.length}`}</h3>`;
       html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-5">`;
       html += uniqueStops
         .map((s) => {
@@ -3174,16 +3301,16 @@ async function bootstrap() {
             <button
               type="button"
               data-modal-stop="${escapeHtml(k)}"
-              class="modal-stop-card min-h-[62px] p-3 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 text-left flex items-center justify-between gap-2.5 active:scale-[0.98] ui-transition cursor-pointer"
+              class="modal-stop-card min-h-[62px] p-3.5 rounded-2xl bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 hover:border-[var(--md-primary)]/50 hover:bg-[var(--md-surface-container-high)]/70 text-left flex items-center justify-between gap-2.5 active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${modeAccentColor(s.mode)}"></span>
-                  <span class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(s.name)}</span>
+                  <span class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(s.name)}</span>
                 </div>
-                <div class="mt-0.5 pl-4.5 text-xs text-neutral-500 dark:text-neutral-400 truncate font-mono-num">${escapeHtml(metaParts.join(' · '))}</div>
+                <div class="mt-0.5 pl-4.5 text-xs text-[var(--md-on-surface-variant)] truncate font-mono-num">${escapeHtml(metaParts.join(' · '))}</div>
               </div>
-              <span class="text-neutral-400 dark:text-neutral-500 shrink-0">${svgIcon('chevron-right', 'w-4 h-4')}</span>
+              <span class="text-[var(--md-on-surface-variant)] shrink-0">${svgIcon('chevron-right', 'w-4 h-4', 16)}</span>
             </button>
           `;
         })
@@ -3192,7 +3319,7 @@ async function bootstrap() {
     }
 
     if (matchingRoutes.length > 0) {
-      html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2 font-mono-num">${q.length === 0 ? 'Líneas principales' : `Líneas · ${matchingRoutes.length}`}</h3>`;
+      html += `<h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)] mb-2 font-mono-num">${q.length === 0 ? 'Líneas principales' : `Líneas · ${matchingRoutes.length}`}</h3>`;
       html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">`;
       html += matchingRoutes
         .map(
@@ -3200,12 +3327,12 @@ async function bootstrap() {
           <button
             type="button"
             data-modal-route="${escapeHtml(routeKey(r))}"
-            class="modal-route-card min-h-[62px] p-3 rounded-xl bg-white dark:bg-[#171717] border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 text-left flex items-center gap-3 active:scale-[0.98] ui-transition cursor-pointer"
+            class="modal-route-card min-h-[62px] p-3.5 rounded-2xl bg-[var(--md-surface-container-low)] border border-[var(--md-outline-variant)]/45 hover:border-[var(--md-primary)]/50 hover:bg-[var(--md-surface-container-high)]/70 text-left flex items-center gap-3 active:scale-[0.98] md-transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
           >
             ${renderLineBadge(r.id, r.mode)}
             <div class="min-w-0 flex-1">
-              <div class="text-sm font-semibold text-neutral-950 dark:text-white truncate">${escapeHtml(r.name)}</div>
-              <div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">${escapeHtml(modeLabel(r.mode))}</div>
+              <div class="text-sm font-semibold text-[var(--md-on-surface)] truncate">${escapeHtml(r.name)}</div>
+              <div class="mt-0.5 text-xs text-[var(--md-on-surface-variant)]">${escapeHtml(modeLabel(r.mode))}</div>
             </div>
           </button>
         `
@@ -3215,7 +3342,7 @@ async function bootstrap() {
     }
 
     if (!html) {
-      html = `<div class="py-12 text-center text-sm text-neutral-500 dark:text-neutral-400">Sin resultados para "${escapeHtml(state.modalQuery)}".</div>`;
+      html = `<div class="py-12 text-center text-sm text-[var(--md-on-surface-variant)]">Sin resultados para "${escapeHtml(state.modalQuery)}".</div>`;
     }
 
     quickModalBody.innerHTML = html;
@@ -3781,6 +3908,9 @@ async function bootstrap() {
 
   document.getElementById('btn-open-quick-modal')?.addEventListener('click', openQuickModal);
   document.getElementById('quick-modal-close')?.addEventListener('click', closeQuickModal);
+  quickModal.addEventListener('click', (e) => {
+    if (e.target === quickModal) closeQuickModal();
+  });
   quickModalSearch.addEventListener('input', () => {
     state.modalQuery = quickModalSearch.value;
     renderQuickModal();
@@ -3806,13 +3936,24 @@ async function bootstrap() {
   document.getElementById('brand-reset')?.addEventListener('click', handleBrandReset);
   document.getElementById('brand-reset-mobile')?.addEventListener('click', handleBrandReset);
 
-  document.getElementById('theme-toggle')?.addEventListener('click', () => {
+  const handleThemeToggle = () => {
     applyTheme(!state.darkTheme);
     renderPanel();
-  });
+  };
+  document.getElementById('theme-toggle')?.addEventListener('click', handleThemeToggle);
+  document.getElementById('theme-toggle-rail')?.addEventListener('click', handleThemeToggle);
 
   document.getElementById('btn-open-planner')?.addEventListener('click', () => {
     openPlanner();
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-nav-planner]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.plannerOpen && isMobile()) {
+        applySheetSnap(state.sheetSnap === 'peek' ? 'half' : 'peek');
+        return;
+      }
+      openPlanner();
+    });
   });
 
   document.getElementById('btn-cancel-map-pick')?.addEventListener('click', () => {
@@ -4054,8 +4195,11 @@ async function bootstrap() {
     }
   } catch {
     panelBody.innerHTML = `
-      <div class="py-10 text-center text-sm font-semibold text-neutral-950 dark:text-white">
-        No se pudo cargar la red de transporte. Recarga la página.
+      <div class="py-10 px-4 text-center space-y-2">
+        <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[var(--md-error-container)] text-[var(--md-on-error-container)] mx-auto">${svgIcon('alert', 'w-5 h-5', 20)}</span>
+        <p class="text-sm font-semibold text-[var(--md-error)]">
+          No se pudo cargar la red de transporte. Recarga la página.
+        </p>
       </div>
     `;
   }

@@ -71,16 +71,39 @@
     <meta name="twitter:image:alt" content="Transporte by XivIoT: Bus Urbano, Interurbano y Metro de Granada" />
 
     <!-- PWA & Dispositivos -->
-    <meta name="theme-color" content="#000000" />
-    <meta name="msapplication-TileColor" content="#000000" />
+    <meta name="theme-color" content="#f4fbf9" />
+    <meta name="msapplication-TileColor" content="#006a6a" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Transporte by XivIoT" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Transporte" />
     <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%pwa-192x192.png" />
     <link rel="shortcut icon" href="%BASE_URL%favicon-32x32.png" />
+
+    <!-- Sincronización instantánea de tema (evita parpadeos) -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('xiviot-theme');
+          if (!stored) {
+            var legacy = localStorage.getItem('granada_mueve_tema_v1');
+            if (legacy === 'dark' || legacy === 'light') {
+              stored = legacy;
+              localStorage.setItem('xiviot-theme', legacy);
+            }
+          }
+          var isDark = stored === 'dark' || (!stored && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#0e1514' : '#f4fbf9');
+          var iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (iosMeta) iosMeta.setAttribute('content', isDark ? 'black-translucent' : 'default');
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- Datos estructurados Schema.org -->
     <script type="application/ld+json">
@@ -220,19 +243,19 @@
   </head>
   <body>
     <div id="app">
-      <main style="max-width:760px;margin:2rem auto;padding:1.25rem;font-family:system-ui,sans-serif;color:#0a0a0a;line-height:1.6">
+      <main style="max-width:760px;margin:2rem auto;padding:1.25rem;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:var(--md-on-surface,#161d1c);line-height:1.6">
         <header style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1rem">
           <div style="display:flex;align-items:center;gap:1rem;min-width:0">
-            <img src="%BASE_URL%pwa-192x192.png" alt="Logo Transporte by XivIoT" width="64" height="64" style="border-radius:14px;filter:grayscale(100%);flex-shrink:0" />
+            <img src="%BASE_URL%pwa-192x192.png" alt="Logo Transporte by XivIoT" width="64" height="64" style="border-radius:16px;flex-shrink:0" />
             <div style="min-width:0">
               <h1 style="margin:0;font-size:1.75rem">Transporte by XivIoT</h1>
-              <p style="margin:0.25rem 0 0;color:#737373">Mapa interactivo y horarios Online y Offline del transporte público de Granada</p>
+              <p style="margin:0.25rem 0 0;color:var(--md-on-surface-variant,#3f4948)">Mapa interactivo y horarios Online y Offline del transporte público de Granada</p>
             </div>
           </div>
           <a
             href="https://xiviot.com/"
             aria-label="Volver a la Suite"
-            style="display:inline-flex;align-items:center;gap:0.5rem;min-height:44px;padding:0 0.75rem;border-radius:0.75rem;border:1px solid #e5e5e5;background:#fafafa;color:#262626;font-size:0.75rem;font-weight:600;text-decoration:none;white-space:nowrap;flex-shrink:0"
+            style="display:inline-flex;align-items:center;gap:0.5rem;min-height:44px;padding:0 1rem;border-radius:9999px;border:1px solid var(--md-outline-variant,#bfc9c7);background:var(--md-surface-container-low,#edf5f3);color:var(--md-on-surface,#161d1c);font-size:0.75rem;font-weight:600;text-decoration:none;white-space:nowrap;flex-shrink:0"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
             <span>Volver a la Suite</span>

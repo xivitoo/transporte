@@ -22,7 +22,12 @@ function setFlexVisible(el: HTMLElement, visible: boolean) {
   el.classList.toggle('flex', visible);
 }
 
-export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElement, closeIosBtn: HTMLButtonElement) {
+export function initPWAInstall(
+  installBtns: HTMLButtonElement | HTMLButtonElement[],
+  iosModal: HTMLElement,
+  closeIosBtn: HTMLButtonElement
+) {
+  const buttons = Array.isArray(installBtns) ? installBtns : [installBtns];
   let deferredPrompt: BeforeInstallPromptEvent | null = null;
 
   const isStandalone =
@@ -30,7 +35,7 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
     (window.navigator as unknown as { standalone?: boolean }).standalone === true;
 
   if (isStandalone) {
-    setFlexVisible(installBtn, false);
+    buttons.forEach((btn) => setFlexVisible(btn, false));
     return;
   }
 
@@ -38,17 +43,15 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
   const isIOS = /iphone|ipad|ipod/.test(ua);
 
   const updateVisibility = () => {
-    if (deferredPrompt) {
-      setFlexVisible(installBtn, true);
-      installBtn.title = 'Instalar app';
-      installBtn.setAttribute('aria-label', 'Instalar app');
-    } else if (isIOS) {
-      setFlexVisible(installBtn, true);
-      installBtn.title = 'Instalar en iOS';
-      installBtn.setAttribute('aria-label', 'Instalar en iOS');
-    } else {
-      setFlexVisible(installBtn, false);
-    }
+    const show = Boolean(deferredPrompt) || isIOS;
+    const title = deferredPrompt ? 'Instalar app' : 'Instalar en iOS';
+    buttons.forEach((btn) => {
+      setFlexVisible(btn, show);
+      if (show) {
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+      }
+    });
   };
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -59,20 +62,22 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    setFlexVisible(installBtn, false);
+    buttons.forEach((btn) => setFlexVisible(btn, false));
   });
 
-  installBtn.addEventListener('click', async () => {
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        deferredPrompt = null;
-        setFlexVisible(installBtn, false);
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        await deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') {
+          deferredPrompt = null;
+          buttons.forEach((b) => setFlexVisible(b, false));
+        }
+      } else if (isIOS) {
+        iosModal.classList.remove('hidden');
       }
-    } else if (isIOS) {
-      iosModal.classList.remove('hidden');
-    }
+    });
   });
 
   closeIosBtn.addEventListener('click', () => {
@@ -81,6 +86,12 @@ export function initPWAInstall(installBtn: HTMLButtonElement, iosModal: HTMLElem
 
   iosModal.addEventListener('click', (e) => {
     if (e.target === iosModal) {
+      iosModal.classList.add('hidden');
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !iosModal.classList.contains('hidden')) {
       iosModal.classList.add('hidden');
     }
   });

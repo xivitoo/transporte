@@ -14,14 +14,17 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        filename: 'transporte-sw.js',
+        manifestFilename: 'manifest.json',
+        includeManifestIcons: false,
         includeAssets: ['favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: basePath,
           name: 'Transporte by XivIoT',
-          short_name: 'Transporte by XivIoT',
+          short_name: 'Transporte',
           description: 'Consulta horarios Online y Offline, paradas cercanas, recorridos Ida/Vuelta y tiempos de Bus Urbano, Interurbano (CTAGR) y Metro de Granada en Transporte by XivIoT.',
-          theme_color: '#000000',
-          background_color: '#000000',
+          theme_color: '#f4fbf9',
+          background_color: '#0e1514',
           display: 'standalone',
           start_url: basePath,
           scope: basePath,
@@ -48,16 +51,25 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cacheId: 'xiviot-transporte-v1',
           cleanupOutdatedCaches: true,
+          inlineWorkboxRuntime: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
           globIgnores: ['**/assets/aistudio/**', 'og-card.jpg'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          navigateFallback: `${basePath}index.html`,
+          navigateFallbackAllowlist: [
+            basePath === '/'
+              ? /^\/($|\?)/
+              : new RegExp(`^${basePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+          ],
+          navigateFallbackDenylist: [/\/data\/.*\.json$/i],
           runtimeCaching: [
             {
               urlPattern: /\/data\/.*\.json$/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'granada-gtfs-data',
+                cacheName: 'xiviot-transporte-gtfs-v1',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
